@@ -2,9 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="description" content="Neon Coast: an open-world beach-city sandbox that runs in the browser.">
 <meta name="theme-color" content="#0d0b1e">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Neon Coast">
 <title>Neon Coast</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -84,21 +91,70 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(-
 .stats dd{margin:2px 0 0;font-family:var(--display);font-size:20px;font-variant-numeric:tabular-nums}
 #mapov{background:rgba(13,11,30,.88);flex-direction:column;gap:8px}
 #bigmap{width:min(88vmin,860px);height:min(88vmin,860px);border-radius:10px;border:2px solid rgba(255,255,255,.3)}
-#touch{position:fixed;inset:0;pointer-events:none}
-#stick{position:absolute;left:calc(24px + env(safe-area-inset-left,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.3);pointer-events:auto;touch-action:none}
-#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(41,231,214,.55);border:2px solid #fff}
-.tbtns{position:absolute;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(3,60px);gap:10px;pointer-events:auto}
-.tbtns button{width:60px;height:60px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(13,11,30,.6);color:var(--paper);font-family:var(--display);font-size:10px;touch-action:none}
-.tbtns button#tFire{background:rgba(255,61,129,.55)}
-@media (pointer:coarse){
-  .bl{bottom:auto;top:calc(12px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px))}
-  #minimap{width:120px;height:120px}
-  #loc{display:none}
-  .br{bottom:calc(175px + env(safe-area-inset-bottom,0px))}
-  #obj{top:auto;bottom:calc(175px + env(safe-area-inset-bottom,0px));max-width:calc(100% - 40px);font-size:13px}
-  #hint{bottom:calc(240px + env(safe-area-inset-bottom,0px))}
-}
-@media (max-width:760px) and (pointer:fine){ #obj{max-width:calc(100% - 40px);top:calc(230px + env(safe-area-inset-top,0px))} }
+/* phone mode: twin sticks + context buttons */
+#touch{position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.stick{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom,0px));width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.04),rgba(255,255,255,.12));border:2px solid rgba(255,255,255,.32);pointer-events:auto;touch-action:none}
+.stick::after{content:attr(data-label);position:absolute;left:0;right:0;bottom:-20px;text-align:center;font-size:10px;letter-spacing:.18em;color:rgba(255,255,255,.55);text-transform:uppercase}
+#stickL{left:calc(22px + env(safe-area-inset-left,0px))}
+#stickR{right:calc(22px + env(safe-area-inset-right,0px))}
+.knob{position:absolute;left:47px;top:47px;width:56px;height:56px;border-radius:50%;background:rgba(41,231,214,.6);border:2px solid #fff;box-shadow:0 0 14px rgba(41,231,214,.5);pointer-events:none}
+#stickR .knob{background:rgba(255,61,129,.55);box-shadow:0 0 14px rgba(255,61,129,.45)}
+.tb{position:absolute;width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(13,11,30,.62);color:var(--paper);font-family:var(--display);font-size:10px;letter-spacing:.02em;pointer-events:auto;touch-action:none;display:grid;place-items:center;padding:0;line-height:1.05;text-align:center}
+.tb.on,.tb:active{background:rgba(41,231,214,.5);border-color:#fff}
+.tb.big{width:84px;height:84px;font-size:13px;background:rgba(255,61,129,.6)}
+.tb.sm{width:46px;height:46px;font-size:9px}
+/* right cluster sits in an arc above and left of the look stick */
+#tFire{right:calc(188px + env(safe-area-inset-right,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px))}
+#tE{right:calc(184px + env(safe-area-inset-right,0px));bottom:calc(128px + env(safe-area-inset-bottom,0px))}
+#tA{right:calc(104px + env(safe-area-inset-right,0px));bottom:calc(172px + env(safe-area-inset-bottom,0px))}
+#tB2{right:calc(24px + env(safe-area-inset-right,0px));bottom:calc(178px + env(safe-area-inset-bottom,0px))}
+#tC{right:calc(260px + env(safe-area-inset-right,0px));bottom:calc(196px + env(safe-area-inset-bottom,0px))}
+#tX{right:calc(104px + env(safe-area-inset-right,0px));bottom:calc(172px + env(safe-area-inset-bottom,0px))}
+/* left cluster: above the move stick */
+#tL1{left:calc(186px + env(safe-area-inset-left,0px));bottom:calc(26px + env(safe-area-inset-bottom,0px));width:76px;height:76px}
+#tL2{left:calc(194px + env(safe-area-inset-left,0px));bottom:calc(114px + env(safe-area-inset-bottom,0px))}
+#tTop{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:calc(144px + env(safe-area-inset-left,0px));display:flex;gap:8px;pointer-events:auto}
+#tTop .tb{position:static}
+#touch[data-mode] .tb[data-m]{display:none}
+#touch[data-mode="foot"] .tb[data-m~="foot"],#touch[data-mode="car"] .tb[data-m~="car"],#touch[data-mode="air"] .tb[data-m~="air"],#touch[data-mode="boat"] .tb[data-m~="boat"]{display:grid}
+body.touchmode{touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+body.touchmode .bl{bottom:auto;top:calc(12px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px))}
+body.touchmode #minimap{width:120px;height:120px}
+body.touchmode #loc{display:none}
+body.touchmode .br{bottom:auto;right:auto;left:calc(12px + env(safe-area-inset-left,0px));top:calc(140px + env(safe-area-inset-top,0px));align-items:flex-start;gap:2px}
+body.touchmode #carname{display:none}
+body.touchmode #radio{font-size:11px}
+body.touchmode .br .bar{width:110px}
+body.touchmode #money{font-size:24px}
+body.touchmode .tr{gap:4px}
+body.touchmode .tr .bar{width:110px}
+body.touchmode #mph{font-size:34px}
+body.touchmode #obj{top:calc(10px + env(safe-area-inset-top,0px));left:calc(50% + 40px);max-width:calc(100% - 420px);min-width:200px;font-size:12px;padding:6px 10px}
+body.touchmode #objTimer{font-size:16px}
+body.touchmode #hint{bottom:calc(14px + env(safe-area-inset-bottom,0px));font-size:12px}
+body.touchmode #xhair{top:42%}
+#rotate{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(13,11,30,.85);border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:10px 14px;font-size:13px;text-align:center;pointer-events:none;z-index:7}
+/* settings */
+#settings{background:rgba(13,11,30,.85);z-index:8}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg label{flex:1 1 140px;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid rgba(255,255,255,.25);border-radius:8px;cursor:pointer;background:rgba(255,255,255,.04)}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label b{font-family:var(--display);font-weight:400;font-size:15px}
+.seg label span{font-size:12px;color:var(--muted);line-height:1.35}
+.seg label:has(input:checked){border-color:var(--cyan);background:rgba(41,231,214,.12);box-shadow:0 0 0 1px var(--cyan) inset}
+.seg label:has(input:focus-visible){outline:3px solid var(--cyan);outline-offset:2px}
+.setrow{display:flex;flex-direction:column;gap:8px}
+.setrow h3{margin:0;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);font-weight:700}
+#settings h2{font-family:var(--display);font-weight:400;font-size:36px;margin:0;color:var(--paper);text-shadow:3px 3px 0 var(--magenta)}
+/* install / update banner */
+#pwa{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(560px,calc(100% - 32px));display:flex;gap:12px;align-items:center;background:rgba(27,22,56,.96);border:1px solid rgba(41,231,214,.6);border-radius:10px;padding:12px 14px;z-index:9;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+#pwa .ic{width:44px;height:44px;border-radius:10px;flex:none;background:linear-gradient(135deg,var(--magenta),var(--cyan));display:grid;place-items:center;font-family:var(--display);font-size:14px;color:#0d0b1e}
+#pwa .tx{flex:1;min-width:0;font-size:13px;line-height:1.35}
+#pwa .tx b{display:block;font-family:var(--display);font-weight:400;font-size:14px;color:var(--cyan)}
+#pwa button{font-family:var(--display);font-size:13px;padding:9px 14px;border:0;border-radius:6px;background:var(--magenta);color:#fff;cursor:pointer;flex:none}
+#pwa .x{background:transparent;color:var(--muted);font-family:var(--ui);font-size:20px;padding:4px 6px}
+@media (max-width:760px){ body:not(.touchmode) #obj{max-width:calc(100% - 40px);top:calc(230px + env(safe-area-inset-top,0px))} }
+@media (max-width:0px){ #obj{max-width:calc(100% - 40px);top:calc(230px + env(safe-area-inset-top,0px))} }
 /* story: letterbox, dialogue, chapter cards */
 #bars i{position:fixed;left:0;right:0;height:0;background:#000;transition:height .6s ease;z-index:5;pointer-events:none}
 #bars i:first-child{top:0} #bars i:last-child{bottom:0}
@@ -171,19 +227,57 @@ body.cine .hud,body.cine #touch{opacity:0;pointer-events:none}
     <dl class="stats" id="statsGrid"></dl>
     <div class="btns">
       <button class="btn" id="resume">Resume</button>
+      <button class="ghost" id="pauseSet">Settings</button>
       <button class="ghost" id="newgame">New game</button>
     </div>
     <p class="fine">Progress saves in this browser: cash, ammo, armor and stats.</p>
   </div>
 </div>
 
-<div id="touch" hidden>
-  <div id="stick"><div id="knob"></div></div>
-  <div class="tbtns">
-    <button id="tE">Enter</button><button id="tFire">Fire</button><button id="tB">Brake</button>
-    <button id="tW">Weapon</button><button id="tC">Cam</button><button id="tR">Radio</button>
+<div id="touch" hidden data-mode="foot">
+  <div class="stick" id="stickL" data-label="Move"><div class="knob"></div></div>
+  <div class="stick" id="stickR" data-label="Look"><div class="knob"></div></div>
+  <button class="tb big" id="tFire" data-m="foot car">Fire</button>
+  <button class="tb" id="tE" data-m="foot car air boat">Enter</button>
+  <button class="tb" id="tA" data-m="foot" >Sprint</button>
+  <button class="tb" id="tB2" data-m="foot car">Weapon</button>
+  <button class="tb" id="tC" data-m="foot car air boat">Cam</button>
+  <button class="tb" id="tL1" data-m="car">Brake</button>
+  <button class="tb" id="tL2" data-m="car">Horn</button>
+  <button class="tb big" id="tUp" data-m="air" style="right:calc(188px + env(safe-area-inset-right,0px));bottom:calc(110px + env(safe-area-inset-bottom,0px))">Climb</button>
+  <button class="tb big" id="tDn" data-m="air" style="right:calc(188px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px))">Dive</button>
+  <button class="tb" id="tX" data-m="car air boat">Radio</button>
+  <div id="tTop"><button class="tb sm" id="tP">Pause</button><button class="tb sm" id="tM">Map</button></div>
+</div>
+<div id="rotate" hidden>Turn your phone sideways for the best view</div>
+<div id="settings" class="overlay" hidden>
+  <div class="card">
+    <h2>Settings</h2>
+    <div class="setrow">
+      <h3>Controls</h3>
+      <div class="seg" role="radiogroup" aria-label="Controls">
+        <label><input type="radio" name="ctl" value="auto" id="ctlAuto"><b>Auto</b><span>Phone controls on touch screens, keyboard and mouse elsewhere</span></label>
+        <label><input type="radio" name="ctl" value="touch" id="ctlTouch"><b>Phone mode</b><span>Joysticks on both sides and on-screen buttons</span></label>
+        <label><input type="radio" name="ctl" value="kbm" id="ctlKbm"><b>Keyboard &amp; mouse</b><span>WASD, mouse look, no on-screen controls</span></label>
+      </div>
+    </div>
+    <div class="setrow">
+      <h3>Look sensitivity</h3>
+      <div class="seg" role="radiogroup" aria-label="Look sensitivity">
+        <label><input type="radio" name="sens" value="0.6" id="sensLo"><b>Low</b></label>
+        <label><input type="radio" name="sens" value="1" id="sensMid"><b>Medium</b></label>
+        <label><input type="radio" name="sens" value="1.6" id="sensHi"><b>High</b></label>
+      </div>
+    </div>
+    <div class="btns">
+      <button class="btn" id="setDone">Done</button>
+      <button class="ghost" id="setFull">Full screen</button>
+      <button class="ghost" id="setInstall" hidden>Install app</button>
+    </div>
+    <p class="fine" id="setNote">Phone mode: left stick moves or steers, right stick looks around. Buttons change with what you're in: on foot, in a car, flying or on a boat.</p>
   </div>
 </div>
+<div id="pwa" hidden><div class="ic">NC</div><div class="tx"><b id="pwaT"></b><span id="pwaS"></span></div><button id="pwaGo"></button><button class="x" id="pwaX" aria-label="Dismiss">&times;</button></div>
 
 <div id="title" class="overlay">
   <div class="card">
@@ -206,6 +300,7 @@ body.cine .hud,body.cine #touch{opacity:0;pointer-events:none}
     </div>
     <div class="btns">
       <button class="btn" id="start">Hit the streets</button>
+      <button class="ghost" id="titleSet">Settings</button>
       <button class="ghost" id="fresh" hidden>Start over</button>
     </div>
     <p class="fine">Yellow beams are jobs. Green bills are cash, orange and purple crates are guns, pink plus signs heal, blue vests are armor. Fix your car and lose the cops at the Chrome Bay body shops.</p>
@@ -2203,7 +2298,7 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>{keys[e.code]=false;});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;mouseFire=false;});
-const touch={x:0,y:0,brake:false,fire:false};
+const touch={x:0,y:0,lx:0,ly:0,brake:false,fire:false,run:false,up:false,down:false};
 let mouseFire=false;
 function axis(){
   let x=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
@@ -2234,7 +2329,20 @@ let camYaw=PI/2+0.4, camPitch=0.32, dragT=0, dragging=null;
 // chase camera for driving: follows the car, mouse adds a temporary look offset that eases back
 const carCam={yaw:0,offYaw:0,offPitch:0,lookT:0,dist:10,y:0,ready:false};
 function lookInput(dx,dy){ if(P.car||P.air||P.boat){carCam.offYaw=clamp(carCam.offYaw-dx,-PI,PI);carCam.offPitch=clamp(carCam.offPitch+dy,-0.15,0.7);carCam.lookT=1.0;} else {camYaw-=dx;camPitch=clamp(camPitch+dy,0.02,1.0);dragT=1.4;} }
-const isTouch=matchMedia('(pointer:coarse)').matches;
+const SET={ctl:'auto',sens:1};
+try{Object.assign(SET,JSON.parse(localStorage.getItem('neon-coast-settings')||'{}'));}catch(e){}
+const coarse=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window&&navigator.maxTouchPoints>0);
+let isTouch=SET.ctl==='touch'||(SET.ctl==='auto'&&coarse);
+function applyControls(){
+  isTouch=SET.ctl==='touch'||(SET.ctl==='auto'&&coarse);
+  document.body.classList.toggle('touchmode',isTouch);
+  $('touch').hidden=!isTouch||state==='title';
+  if(isTouch&&document.pointerLockElement)document.exitPointerLock();
+  checkRotate();
+}
+function checkRotate(){$('rotate').hidden=!(isTouch&&state==='play'&&innerHeight>innerWidth*1.1);}
+addEventListener('resize',checkRotate);
+function saveSettings(){try{localStorage.setItem('neon-coast-settings',JSON.stringify(SET));}catch(e){}}
 function wantLock(){ if(isTouch||state!=='play'||paused||mapOpen||document.pointerLockElement)return; try{const r=canvas.requestPointerLock();if(r&&r.catch)r.catch(()=>{});}catch(e){} }
 canvas.addEventListener('pointerdown',e=>{
   initAudio();
@@ -2256,18 +2364,66 @@ addEventListener('mouseup',e=>{if(e.button===0)mouseFire=false;});
 canvas.addEventListener('wheel',e=>{if(state==='play'&&!paused){e.preventDefault();cycleWeapon(e.deltaY>0?1:-1);}},{passive:false});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('pointerlockchange',()=>{ if(!document.pointerLockElement){mouseFire=false; if(state==='play'&&!paused&&!mapOpen&&!talking)setPaused(true);} });
+{ // twin-stick touch controls
+  const stick=(el,onMove)=>{const kn=el.querySelector('.knob');let sid=null;
+    const upd=e=>{const r=el.getBoundingClientRect();let dx=(e.clientX-r.left-r.width/2)/(r.width/2*0.8),dy=(e.clientY-r.top-r.height/2)/(r.height/2*0.8);const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m;}
+      const dz=0.12,mm=Math.hypot(dx,dy),k=mm<dz?0:(mm-dz)/(1-dz)/mm;onMove(dx*k,-dy*k);kn.style.transform=`translate(${dx*48}px,${dy*48}px)`;};
+    el.addEventListener('pointerdown',e=>{e.preventDefault();if(talking){advanceTalk();return;}sid=e.pointerId;try{el.setPointerCapture(sid);}catch(_){}upd(e);initAudio();});
+    el.addEventListener('pointermove',e=>{if(e.pointerId===sid)upd(e);});
+    const rel=e=>{if(e.pointerId!==sid)return;sid=null;onMove(0,0);kn.style.transform='';};
+    el.addEventListener('pointerup',rel);el.addEventListener('pointercancel',rel);};
+  stick($('stickL'),(x,y)=>{touch.x=x;touch.y=y;});
+  stick($('stickR'),(x,y)=>{touch.lx=x;touch.ly=y;});
+  const tap=(id,fn)=>$(id).addEventListener('pointerdown',e=>{e.preventDefault();initAudio();if(talking){advanceTalk();return;}fn();});
+  tap('tE',()=>onPress('KeyE'));tap('tB2',()=>onPress('KeyQ'));tap('tX',()=>onPress('KeyR'));tap('tC',()=>onPress('KeyC'));
+  tap('tL2',()=>onPress('KeyH'));tap('tP',()=>{if(mapOpen)onPress('KeyM');setPaused(!paused);});tap('tM',()=>onPress('KeyM'));
+  const hold=(id,k,toggle)=>{const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();initAudio();if(talking){advanceTalk();return;}
+      if(toggle){touch[k]=!touch[k];b.classList.toggle('on',touch[k]);return;}touch[k]=true;if(k==='fire')attack(true);});
+    if(!toggle){const off=()=>{touch[k]=false;};b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('pointerleave',off);}};
+  hold('tFire','fire');hold('tL1','brake');hold('tUp','up');hold('tDn','down');hold('tA','run',true);
+  $('mapov').addEventListener('pointerdown',e=>{if(isTouch&&mapOpen){e.preventDefault();onPress('KeyM');}});
+  document.addEventListener('gesturestart',e=>e.preventDefault());
+  let lastTap=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-lastTap<320&&isTouch)e.preventDefault();lastTap=n;},{passive:false});
+}
+function touchMode(){const m=P.air?'air':P.boat?'boat':P.car?'car':'foot';const t=$('touch');if(t.dataset.mode!==m){t.dataset.mode=m;touch.brake=touch.up=touch.down=touch.fire=false;}
+  $('tE').textContent=P.car||P.air||P.boat?'Exit':'Enter';$('tFire').textContent=WEAPONS[P.weap].id==='fists'&&!P.car?'Punch':'Fire';}
+// settings dialog
 {
-  const st=$('stick'),kn=$('knob');let sid=null;
-  const upd=e=>{const r=st.getBoundingClientRect();let dx=(e.clientX-r.left-r.width/2)/(r.width/2),dy=(e.clientY-r.top-r.height/2)/(r.height/2);const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m;}
-    touch.x=dx;touch.y=-dy;kn.style.transform=`translate(${dx*40}px,${dy*40}px)`;};
-  st.addEventListener('pointerdown',e=>{sid=e.pointerId;st.setPointerCapture(sid);upd(e);initAudio();});
-  st.addEventListener('pointermove',e=>{if(e.pointerId===sid)upd(e);});
-  const rel=e=>{if(e.pointerId!==sid)return;sid=null;touch.x=touch.y=0;kn.style.transform='';};
-  st.addEventListener('pointerup',rel);st.addEventListener('pointercancel',rel);
-  const tap=(id,code)=>$(id).addEventListener('pointerdown',e=>{e.preventDefault();onPress(code);});
-  tap('tE','KeyE');tap('tW','KeyQ');tap('tR','KeyR');tap('tC','KeyC');
-  const hold=(id,k)=>{const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();touch[k]=true;if(k==='fire')attack(true);});const off=()=>{touch[k]=false;};b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('pointerleave',off);};
-  hold('tB','brake');hold('tFire','fire');
+  const sync=()=>{for(const r of document.querySelectorAll('input[name=ctl]'))r.checked=r.value===SET.ctl;for(const r of document.querySelectorAll('input[name=sens]'))r.checked=+r.value===SET.sens;};
+  const open=()=>{sync();$('settings').hidden=false;if(document.pointerLockElement)document.exitPointerLock();};
+  $('titleSet').addEventListener('click',open);$('pauseSet').addEventListener('click',open);
+  $('setDone').addEventListener('click',()=>{$('settings').hidden=true;});
+  for(const r of document.querySelectorAll('input[name=ctl]'))r.addEventListener('change',()=>{SET.ctl=r.value;saveSettings();applyControls();});
+  for(const r of document.querySelectorAll('input[name=sens]'))r.addEventListener('change',()=>{SET.sens=+r.value;saveSettings();});
+  $('setFull').addEventListener('click',()=>{const d=document.documentElement;try{const q=document.fullscreenElement?document.exitFullscreen():(d.requestFullscreen||d.webkitRequestFullscreen).call(d,{navigationUI:'hide'});if(q&&q.catch)q.catch(()=>{});}catch(e){}
+    try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{});}catch(e){}});
+}
+// ---------- installable app (PWA): only active when served from a real website
+let deferredInstall=null;
+const standalone=matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||navigator.standalone===true;
+function pwaBanner(title,sub,btn,fn,key){
+  if(key){try{if(localStorage.getItem(key))return;}catch(e){}}
+  $('pwaT').textContent=title;$('pwaS').textContent=sub;$('pwaGo').textContent=btn;$('pwaGo').hidden=!btn;$('pwa').hidden=false;
+  $('pwaGo').onclick=()=>{$('pwa').hidden=true;fn&&fn();};
+  $('pwaX').onclick=()=>{$('pwa').hidden=true;if(key){try{localStorage.setItem(key,'1');}catch(e){}}};
+}
+function doInstall(){if(!deferredInstall)return;deferredInstall.prompt();deferredInstall.userChoice.finally(()=>{deferredInstall=null;$('setInstall').hidden=true;});}
+$('setInstall').addEventListener('click',doInstall);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;$('setInstall').hidden=false;
+  pwaBanner('Install Neon Coast','Get the app: full screen, home-screen icon, plays offline.','Install',doInstall,'nc-install-dismissed');});
+addEventListener('appinstalled',()=>{$('pwa').hidden=true;toast&&toast('Neon Coast installed');});
+if(!standalone&&/iphone|ipad|ipod/i.test(navigator.userAgent)&&'serviceWorker' in navigator&&location.protocol==='https:')
+  setTimeout(()=>pwaBanner('Install Neon Coast','In Safari, tap Share, then "Add to Home Screen" to install the app.','',null,'nc-ios-tip'),2500);
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&window.top===window.self){
+  navigator.serviceWorker.register('/sw.js').then(reg=>{
+    const waitFor=w=>{w.addEventListener('statechange',()=>{if(w.state==='installed'){
+      if(navigator.serviceWorker.controller)pwaBanner('Update ready','A new version of Neon Coast has downloaded.','Reload',()=>{w.postMessage('skip');},null);
+      else pwaBanner('Ready to play offline','Neon Coast is saved on this device. Install it for a home-screen icon.',deferredInstall?'Install':'',doInstall,'nc-offline-tip');}});};
+    if(reg.installing)waitFor(reg.installing);
+    navigator.serviceWorker.ready.then(()=>setTimeout(()=>{if(!standalone&&$('pwa').hidden)pwaBanner('Ready to download','Neon Coast is saved for offline play. Install it as an app for full screen and a home-screen icon.',deferredInstall?'Install':'',doInstall,'nc-offline-tip');},1500));
+    reg.addEventListener('updatefound',()=>reg.installing&&waitFor(reg.installing));
+  }).catch(()=>{});
+  let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!reloaded&&navigator.serviceWorker.controller){reloaded=true;if(state!=='play')location.reload();else toast('Update installed. It loads next time you open the game');}});
 }
 
 // ================= actions =================
@@ -2692,7 +2848,7 @@ function airCollide(a,prevY){
 }
 function flyAir(a,dt){
   const T=a.T, ax=axis(), prevY=a.y;
-  const up=keys.Space||touch.brake, down=keys.ShiftLeft||keys.ShiftRight||touch.fire;
+  const up=keys.Space||touch.up, down=keys.ShiftLeft||keys.ShiftRight||touch.down;
   if(T.kind==='heli'){
     a.engine=Math.min(1,a.engine+dt*0.7);
     let lift=a.engine>0.6?(up?1:0)-(down?1:0):0; if(lift>0)lift*=clamp((CEIL-a.y)/220,0,1);
@@ -3038,6 +3194,7 @@ for(const s_ of airSpawns){const a_=spawnAir(s_[0],s_[1],s_[2],s_[3],s_[4]||0);a
 const camPos=new THREE.Vector3(), camLook=new THREE.Vector3(), _want=new THREE.Vector3();
 function updatePlayer(dt){
   const a=axis();
+  if(touch.lx||touch.ly)lookInput(touch.lx*Math.abs(touch.lx)*2.8*SET.sens*dt,-touch.ly*Math.abs(touch.ly)*1.5*SET.sens*dt);
   P.fireCD-=dt; if(P.aimT>0)P.aimT-=dt;
   if(P.air||P.boat){if(AC)screechGain.gain.setTargetAtTime(0,AC.currentTime,0.05);gun.visible=false;return;}
   if((keys.KeyF||keys.KeyJ||mouseFire||touch.fire)&&WEAPONS[P.weap].auto)attack(false);
@@ -3075,7 +3232,7 @@ function updatePlayer(dt){
     if(AC)screechGain.gain.setTargetAtTime(0,AC.currentTime,0.05);
     const fx=Math.sin(camYaw),fz=Math.cos(camYaw), rx=-fz, rz=fx;
     let mx=fx*a.y+rx*a.x, mz=fz*a.y+rz*a.x; const m=Math.hypot(mx,mz);
-    const run=keys.ShiftLeft||keys.ShiftRight||(isTouch&&m>0.92);
+    const run=keys.ShiftLeft||keys.ShiftRight||touch.run||(isTouch&&m>0.97);
     const aiming=P.aimT>0&&P.weap>0;
     const spd=aiming?3.6:run?9:4.6;
     if(m>0.05){mx/=Math.max(m,1);mz/=Math.max(m,1);if(!aiming)P.h+=angDiff(P.h,Math.atan2(mx,mz))*Math.min(1,12*dt);}
@@ -3518,6 +3675,7 @@ function drawBigMap(){
 // ================= HUD =================
 let hudT=0;
 function updateHUD(dt){
+  if(isTouch)touchMode();
   hudT-=dt; if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').classList.remove('show');}
   hurtFlash=Math.max(0,hurtFlash-dt*1.5);
   $('hurt').style.opacity=Math.max(hurtFlash,P.hp<30&&state==='play'?0.35+0.15*Math.sin(simT*6):0);
@@ -3555,11 +3713,11 @@ function updateHUD(dt){
   else if(!P.car&&!P.air&&!P.boat&&state==='play'&&nearestAir()){const a=nearestAir();hint=a.y>5&&Math.abs(a.y-P.y)>3?'<kbd>E</kbd> take the elevator to the rooftop helicopter':`<kbd>E</kbd> fly the ${a.T.name}`;}
   else if(!P.car&&!P.air&&!P.boat&&state==='play'){const c=nearestCar(4.4);if(c)hint=c.driver==='ai'?(c.police?'<kbd>E</kbd> steal the cruiser':`<kbd>E</kbd> jack this ${c.T.name}`):`<kbd>E</kbd> get in the ${c.T.name}`;}
   else if(P.car&&state==='play'){for(const g of garages)if(Math.hypot(P.car.x-g.x,P.car.z-g.z)<25&&g.cd<=0){hint='Stop in the green ring to repair and respray for $100';break;}}
-  if(P.air&&state==='play'&&!P.air.airborne){const a=P.air,up=isTouch?'Brake':'<kbd>Space</kbd>',thr=isTouch?'push the stick up':'hold <kbd>W</kbd>';
+  if(P.air&&state==='play'&&!P.air.airborne){const a=P.air,up=isTouch?'Climb':'<kbd>Space</kbd>',thr=isTouch?'push the stick up':'hold <kbd>W</kbd>';
     if(a.T.kind==='heli')hint=`Hold ${up} to lift off`;
     else if(a.throttle<0.05&&a.s>3)hint=`Rolling at ${Math.round(a.s*2.237)} mph: ${isTouch?'pull the stick down':'hold <kbd>S</kbd>'} to brake`;
     else{const mph=Math.round(a.s*2.237),need=Math.round(a.T.takeoff*2.237);hint=a.s<a.T.takeoff?`Throttle up: ${thr} · ${mph} / ${need} mph to take off`:`Keep ${isTouch?'the stick up':'holding <kbd>W</kbd>'} and hold ${up} to lift off`;}}
-  if(P.air&&state==='play'&&P.air.airborne){const a=P.air,agl=a.y-groundAt(a.x,a.z),upk=isTouch?'Brake':'<kbd>Space</kbd>',dnk=isTouch?'Fire':'<kbd>Shift</kbd>';
+  if(P.air&&state==='play'&&P.air.airborne){const a=P.air,agl=a.y-groundAt(a.x,a.z),upk=isTouch?'Climb':'<kbd>Space</kbd>',dnk=isTouch?'Dive':'<kbd>Shift</kbd>';
     if(a.T.kind==='jet'&&agl<60){
       if(a.vy<-6)hint=`Sinking too fast! Pull up with ${upk}`;
       else if(a.p<-0.15)hint=`Nose too low: tap ${upk}`;
@@ -3645,13 +3803,14 @@ if(save&&typeof save.money==='number'){
 }
 function begin(){
   initAudio();
-  $('title').hidden=true; $('hud').hidden=false; $('touch').hidden=!isTouch;
-  state='play'; camYaw=0; P.h=0; camPos.set(0,0,0);
+  $('title').hidden=true; $('hud').hidden=false;
+  state='play'; camYaw=0; P.h=0; camPos.set(0,0,0); applyControls();
   if(P.ammo.smg>0)P.weap=2;else if(P.ammo.pistol>0)P.weap=1;
   canvas.focus(); wantLock();
   toast('Welcome to Neon Coast');
 }
 $('start').addEventListener('click',begin);
+applyControls();
 $('dlg').addEventListener('pointerdown',e=>{e.preventDefault();advanceTalk();});
 $('dlgSkip').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();skipTalk();});
 $('chap').addEventListener('pointerdown',e=>{e.preventDefault();advanceTalk();});
