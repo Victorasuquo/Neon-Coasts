@@ -90,7 +90,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(-
 .stats dt{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
 .stats dd{margin:2px 0 0;font-family:var(--display);font-size:20px;font-variant-numeric:tabular-nums}
 #mapov{background:rgba(13,11,30,.88);flex-direction:column;gap:8px}
-#bigmap{width:min(88vmin,860px);height:min(88vmin,860px);border-radius:10px;border:2px solid rgba(255,255,255,.3)}
+#bigmap{width:min(94vw,1000px,calc(86vh * 1.344));height:auto;aspect-ratio:1000/744;border-radius:10px;border:2px solid rgba(255,255,255,.3)}
 /* phone mode: twin sticks + context buttons */
 #touch{position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .stick{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom,0px));width:150px;height:150px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.04),rgba(255,255,255,.12));border:2px solid rgba(255,255,255,.32);pointer-events:auto;touch-action:none}
@@ -217,7 +217,7 @@ body.cine .hud,body.cine #touch{opacity:0;pointer-events:none}
 <div id="big" hidden><div id="bigT"></div><div id="bigS"></div></div>
 
 <div id="mapov" class="overlay" hidden>
-  <canvas id="bigmap" width="900" height="900"></canvas>
+  <canvas id="bigmap" width="1000" height="744"></canvas>
   <p class="fine">Press M to close</p>
 </div>
 
@@ -342,7 +342,9 @@ const CELL=70, ROAD=14, NB=10, HALF=NB*CELL/2, BLOCK=CELL-ROAD;
 const SAND_X=HALF+ROAD/2, WATER_X=432;
 const PIER={x0:WATER_X-8,x1:WATER_X+105,z0:-4.5,z1:4.5}, PLAT={x0:WATER_X+105,x1:WATER_X+155,z0:-24,z1:24};
 const WALK=[PIER,PLAT];
-const WORLD={x0:-2700,x1:3000,z0:-2600,z1:2600};
+const WORLD={x0:-4700,x1:3000,z0:-2600,z1:2600};
+const RES={x0:-4700,x1:-900,z0:-2600,z1:2600}; // the western mainland heightfield: mountains, forests, lakes
+let RH=null;
 const PORT1={x0:WATER_X-8,x1:WATER_X+150,z0:-770,z1:-600};
 const PALM={x0:1500,x1:2400,z0:-1700,z1:-1000}, PALM_DOCK={x0:1380,x1:1505,z0:-1320,z1:-1210};
 const BRISA={x0:1300,x1:2000,z0:1200,z1:1800}, BRISA_DOCK={x0:1600,x1:1690,z0:1100,z1:1205};
@@ -363,6 +365,7 @@ function district(x,z){
   for(const r of REGIONS)if(inRect(r[1],x,z))return r[0];
   if(x>WATER_X) return 'Open water';
   if(inRect(AIRPORT,x,z)) return 'Neon Coast International';
+  if(RH&&x<RES.x1){const n=RH.placeName(x,z);if(n)return n;}
   if(Math.abs(x)>HALF+7||Math.abs(z)>HALF+7) return x>SAND_X?'Coral Beach':'Countryside';
   if(x>SAND_X+3) return 'Coral Beach';
   if(x>250) return 'Neon Strip';
@@ -1234,6 +1237,427 @@ buildPort({name:'Neon Coast Port',dock:PORT1,cranes:[[470,-760,PI,0],[520,-760,P
   berth:[510,-805],label:[500,-620],boats:[['speedboat',600,-640,0],['speedboat',600,-665,0],['tug',602,-720,0]]});
 boatSpawns.push(['speedboat',468,8,PI/2]);
 PORTS.push({name:'Neon Coast Pier',x:620,z:40});
+// Reserve Road: city south-west corner to the Emerald Valley gate
+road(-357,-350,-900,-350);
+
+// ================= Emerald Valley Reserve: Silverpeak Mountains, forests, rivers, Silverfall, Emerald Lake, safari park =================
+// One heightfield (10 m grid) covers the western mainland. Everything that stands on the ground asks groundAt(), which samples the
+// same triangles the terrain mesh draws, so feet, tyres, animals and landing gear sit exactly on the hills.
+const RV=(()=>{
+const G=10, X0=RES.x0, Z0=RES.z0, NX=Math.round((RES.x1-RES.x0)/G), NZ=Math.round((RES.z1-RES.z0)/G), VX=NX+1, VZ=NZ+1;
+const hash2=(i,j)=>{let h=(Math.imul(i,374761393)+Math.imul(j,668265263))|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return (h>>>0)/4294967296;};
+function vnoise(x,z){const i=Math.floor(x),j=Math.floor(z);let fx=x-i,fz=z-j;fx=fx*fx*(3-2*fx);fz=fz*fz*(3-2*fz);const a=hash2(i,j),b=hash2(i+1,j),c=hash2(i,j+1),d=hash2(i+1,j+1);return a+(b-a)*fx+(c-a)*fz+(a-b-c+d)*fx*fz;}
+function fbm(x,z,o){let s=0,a=0.5,f=1,n=0;for(let k=0;k<o;k++){s+=a*vnoise(x*f,z*f);n+=a;f*=2.03;a*=0.5;}return s/n;}
+const sst=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const _M=new THREE.Matrix4(),_Q=new THREE.Quaternion(),_E=new THREE.Euler(),_V=new THREE.Vector3(),_S=new THREE.Vector3();
+function partG2(geo,x,y,z,rx,ry,rz,sx,sy,sz){const g=geo.index?geo.toNonIndexed():geo.clone();_E.set(rx,ry,rz);_Q.setFromEuler(_E);_M.compose(_V.set(x,y,z),_Q,_S.set(sx,sy,sz));g.applyMatrix4(_M);return g;}
+const rectD=(r,x,z)=>Math.hypot(Math.max(r.x0-x,0,x-r.x1),Math.max(r.z0-z,0,z-r.z1));
+// ground that must stay flat: the Cypress highway, the road north and Cypress Ridge itself
+const FLAT=[{x0:-1820,x1:-900,z0:325,z1:375},{x0:-1822,x1:-1778,z0:330,z1:1190},{x0:-2330,x1:-1470,z0:1120,z1:1780}];
+function maskAt(x,z){let m=sst(0,300,RES.x1-x);for(const r of FLAT)m*=sst(0,170,rectD(r,x,z));return m;}
+function rawH(x,z){
+  let h=4+fbm(x/430+11.3,z/430-7.1,4)*30+fbm(x/90+3.1,z/90+5.7,2)*3;
+  const mt=sst(-3150,-3950,x);
+  if(mt>0){const r=1-Math.abs(fbm(x/540+3.7,z/540+9.2,4)*2-1);h+=mt*(55+r*r*200+fbm(x/170,z/170,3)*35);}
+  return h;
+}
+const H0=(x,z)=>rawH(x,z)*maskAt(x,z);
+const forestD=(x,z)=>fbm(x/650+21.4,z/650-4.2,3);
+
+// ---------- segment buckets (rivers and paths are polylines resampled every few metres)
+const BC=50;
+function bucketize(segs,margin){const m=new Map();segs.forEach((s,k)=>{const x0=Math.min(s.a.x,s.b.x)-margin,x1=Math.max(s.a.x,s.b.x)+margin,z0=Math.min(s.a.z,s.b.z)-margin,z1=Math.max(s.a.z,s.b.z)+margin;
+  for(let i=Math.floor(x0/BC);i<=Math.floor(x1/BC);i++)for(let j=Math.floor(z0/BC);j<=Math.floor(z1/BC);j++){const key=i*10007+j;let l=m.get(key);if(!l){l=[];m.set(key,l);}l.push(k);}});return m;}
+const _near={d:0,t:0,seg:null};
+function nearestSeg(segs,bk,x,z){const l=bk.get(Math.floor(x/BC)*10007+Math.floor(z/BC));_near.seg=null;_near.d=1e9;if(!l)return _near;
+  for(const k of l){const s=segs[k],ex=s.b.x-s.a.x,ez=s.b.z-s.a.z,L2=ex*ex+ez*ez||1;let t=((x-s.a.x)*ex+(z-s.a.z)*ez)/L2;t=clamp(t,0,1);const dx=x-(s.a.x+ex*t),dz=z-(s.a.z+ez*t),d=Math.hypot(dx,dz);if(d<_near.d){_near.d=d;_near.t=t;_near.seg=s;}}
+  return _near;}
+function resample(pts,step){const out=[];for(let i=0;i<pts.length-1;i++){const [ax,az]=pts[i],[bx,bz]=pts[i+1],L=Math.hypot(bx-ax,bz-az),n=Math.max(1,Math.round(L/step));for(let k=0;k<n;k++)out.push({x:lerp(ax,bx,k/n),z:lerp(az,bz,k/n),i});}
+  const e=pts[pts.length-1];out.push({x:e[0],z:e[1],i:pts.length-1});let s=0;out.forEach((p,k)=>{if(k)s+=Math.hypot(p.x-out[k-1].x,p.z-out[k-1].z);p.s=s;});return out;}
+
+// ---------- water: the Silver River falls off the Silverpeak front, fills Emerald Lake and drains into Heron Marsh
+const RIVER=[[-4560,-1180],[-4300,-1260],[-4000,-1240],[-3800,-1320],[-3660,-1330],[-3650,-1331],[-3450,-1360],[-3200,-1330],[-2950,-1290],[-2730,-1370],[-2500,-1400],[-2270,-1380],[-2000,-1335],[-1720,-1300],[-1480,-1345],[-1250,-1310],[-1150,-1300]];
+const RHW=[5,6,6,7,8,8,9,9,9,10,10,10,10,11,11,11,11], FALL_I=4;
+const LAKES=[{name:'Emerald Lake',x:-2500,z:-1400,r:225,dep:3.6,irr:1,bank:45},{name:'Silverfall Pool',x:-3632,z:-1332,r:19,dep:2.6,irr:0,bank:4},{name:'Heron Marsh',x:-1150,z:-1300,r:105,dep:1.3,irr:1,bank:30}];
+const lakeR=(L,x,z)=>{if(!L.irr)return L.r;const a=Math.atan2(z-L.z,x-L.x);return L.r*(1+0.13*Math.sin(3*a+L.r)+0.07*Math.sin(5*a+1.3));};
+const rs=resample(RIVER,8);
+let w=Infinity,wTop=0;
+for(const p of rs){p.hw=lerp(RHW[p.i],RHW[Math.min(p.i+1,RHW.length-1)],0);p.fall=p.i===FALL_I;}
+// water level: always runs downhill, stays 3 m under the natural ground, drops 40 m at Silverfall and lies flat in the lakes
+for(let k=0;k<rs.length;k++){const p=rs[k],h0=H0(p.x,p.z);
+  if(k===0)w=h0-3;
+  const lk=LAKES.find(L=>Math.hypot(p.x-L.x,p.z-L.z)<L.r*0.85);
+  if(p.fall){if(!rs[k-1].fall){wTop=Math.min(w,h0-3);LAKES[1].w=wTop-40;}const f=(p.x-RIVER[FALL_I][0])/(RIVER[FALL_I+1][0]-RIVER[FALL_I][0]);p.w=lerp(wTop,wTop-40,clamp(f,0,1));w=wTop-40;continue;}
+  if(lk){if(lk.w===undefined)lk.w=w;w=Math.min(w,lk.w);p.w=lk.w;p.lake=lk;continue;}
+  w=Math.max(1.6,Math.min(w-0.004*8,h0-3));p.w=w;}
+for(const L of LAKES)if(L.w===undefined)L.w=2;
+const rsegs=[];for(let k=0;k<rs.length-1;k++)rsegs.push({a:rs[k],b:rs[k+1],k});
+const rbk=bucketize(rsegs,100);
+function riverAt(x,z){const n=nearestSeg(rsegs,rbk,x,z);if(!n.seg)return null;const s=n.seg;return {d:n.d,w:lerp(s.a.w,s.b.w,n.t),hw:lerp(s.a.hw,s.b.hw,n.t)};}
+
+// ---------- roads and trails
+const PATHS=[
+  {name:'Reserve Parkway',hw:5.5,paved:true,pts:[[-900,-350],[-1100,-420],[-1400,-560],[-1750,-700],[-2050,-820],[-2300,-930],[-2440,-985]]},
+  {name:'Safari Drive',hw:3.8,pts:[[-1750,-700],[-1750,-940],[-1550,-985],[-1525,-1150],[-1750,-1195],[-1965,-1150],[-1955,-985],[-1750,-940]]},
+  {name:'Silverfall Trail',hw:3.4,pts:[[-2470,-965],[-2750,-960],[-3000,-1050],[-3260,-1150],[-3500,-1215],[-3420,-930],[-3200,-660],[-2900,-500],[-2620,-640],[-2470,-965]]},
+  {name:'Lakeshore Trail',hw:3.4,pts:[[-2050,-820],[-2085,-1050],[-2110,-1250],[-2120,-1430],[-2210,-1650],[-2500,-1850],[-2850,-1910],[-3200,-1760],[-3470,-1490]]},
+  {name:'Pinewood Loop',hw:3.4,pts:[[-2500,-1850],[-2320,-2150],[-1820,-2260],[-1360,-2010],[-1250,-1660],[-1600,-1560],[-2210,-1650]]},
+  {name:'Highland Trail',hw:3.4,pts:[[-1400,-560],[-1600,-300],[-1900,-110],[-1905,250],[-1830,400],[-1806,420]]},
+  {name:'Ridge Trail',hw:3.4,pts:[[-1900,-110],[-2300,0],[-2700,-150],[-2900,-500]]},
+];
+const PLAZA={x0:-2515,x1:-2425,z0:-1035,z1:-965};
+const psegs=[], bridges=[];
+let plazaY=0;{let s=0,n=0;for(let x=PLAZA.x0;x<=PLAZA.x1;x+=10)for(let z=PLAZA.z0;z<=PLAZA.z1;z+=10){s+=H0(x,z);n++;}plazaY=s/n;}
+PATHS.forEach((P_,pi)=>{
+  const S=resample(P_.pts,6), n=S.length, grade=P_.paved?0.09:0.17, win=P_.paved?10:6;
+  const raw=S.map(p=>{let h=H0(p.x,p.z);const r=riverAt(p.x,p.z);if(r&&r.d<r.hw+6)h=Math.max(h,r.w+2.2);return h;});
+  let pr=raw.map((_,k)=>{let s=0,c=0;for(let q=Math.max(0,k-win);q<=Math.min(n-1,k+win);q++){s+=raw[q];c++;}return s/c;});
+  // join smoothly onto the plaza and onto roads already laid
+  const pins=[];
+  const anchor=(k)=>{const p=S[k];if(rectD(PLAZA,p.x,p.z)<4)return plazaY;let best=null,bd=14;for(const sg of psegs){const d=Math.hypot(sg.a.x-p.x,sg.a.z-p.z);if(d<bd){bd=d;best=sg.a.y;}}
+    if(maskAt(p.x,p.z)<0.02)return 0;return best;};
+  for(const k of[0,n-1]){const a=anchor(k);if(a!==null){const d=a-pr[k];for(let q=0;q<n;q++){const f=Math.max(0,1-Math.abs(q-k)/14);pr[q]+=d*f;}pins.push(k);}}
+  for(let pass=0;pass<3;pass++){
+    for(let k=1;k<n;k++)if(!pins.includes(k)){const ds=S[k].s-S[k-1].s;pr[k]=clamp(pr[k],pr[k-1]-grade*ds,pr[k-1]+grade*ds);}
+    for(let k=n-2;k>=0;k--)if(!pins.includes(k)){const ds=S[k+1].s-S[k].s;pr[k]=clamp(pr[k],pr[k+1]-grade*ds,pr[k+1]+grade*ds);}}
+  S.forEach((p,k)=>{p.y=pr[k];p.hw=P_.hw;p.pi=pi;const r=riverAt(p.x,p.z);p.bridge=!!(r&&r.d<r.hw+5);});
+  for(let k=0;k<n-1;k++)psegs.push({a:S[k],b:S[k+1],pi});
+  // bridges where a trail crosses the river
+  for(let k=0;k<n;k++){if(!S[k].bridge||(k&&S[k-1].bridge))continue;let e=k;while(e+1<n&&S[e+1].bridge)e++;
+    const a=S[Math.max(0,k-1)],b=S[Math.min(n-1,e+1)];bridges.push({ax:a.x,az:a.z,bx:b.x,bz:b.z,ya:a.y,yb:b.y,hw:P_.hw+0.6});}
+  P_.S=S;
+});
+const pbk=bucketize(psegs,75);
+function pathAt(x,z){const n=nearestSeg(psegs,pbk,x,z);if(!n.seg)return null;const s=n.seg;return {d:n.d,y:lerp(s.a.y,s.b.y,n.t),hw:s.a.hw,pi:s.pi,paved:PATHS[s.pi].paved};}
+
+// ---------- the heightfield
+const HV=new Float32Array(VX*VZ), RIV=new Float32Array(VX*VZ).fill(-1e4);
+for(let j=0;j<VZ;j++)for(let i=0;i<VX;i++){
+  const x=X0+i*G, z=Z0+j*G, m=maskAt(x,z);
+  let h=m>0?rawH(x,z)*m:0, pw=0;
+  if(m>0){
+    // plaza and roads cut and fill the hillside
+    const pd=rectD(PLAZA,x,z);if(pd<50){const f=1-sst(2,8+Math.abs(h-plazaY)*1.2,pd);h=lerp(h,plazaY,f);pw=f;}
+    const p=pathAt(x,z);
+    if(p){const bw=Math.min(60,10+Math.abs(h-p.y)*1.3),f=1-sst(p.hw+1.5,p.hw+1.5+bw,p.d);if(f>pw){h=lerp(h,p.y,f);pw=f;}}
+    // river channel and banks
+    const r=riverAt(x,z);
+    if(r){if(r.d<r.hw){h=Math.min(h,r.w-0.3-1.4*(1-(r.d/r.hw)**2));RIV[j*VX+i]=r.w;}
+      else{const bw=Math.min(80,8+Math.max(0,h-r.w)*0.7);if(r.d<r.hw+bw&&pw<0.5)h=Math.min(h,lerp(r.w+0.5,h,sst(r.hw,r.hw+bw,r.d)));if(r.d<r.hw+6)h=Math.max(h,r.w+0.5);if(r.d<r.hw+2)RIV[j*VX+i]=r.w;}}
+    for(const L of LAKES){const d=Math.hypot(x-L.x,z-L.z);if(d>L.r*1.6+60)continue;const R=lakeR(L,x,z);
+      if(d<R){h=Math.min(h,L.w-0.5-L.dep*(1-(d/R)**2));RIV[j*VX+i]=L.w;}
+      else{if(d<R+L.bank)h=Math.min(h,lerp(L.w+0.4,h,sst(R,R+L.bank,d)));if(d<L.r*1.32)h=Math.max(h,L.w+0.4);}}
+  }
+  // flat land sits a little below the road slabs so they never flicker
+  HV[j*VX+i]=h>0.3?h:h-0.25*(1-h/0.3);
+}
+const hv=(i,j)=>HV[clamp(j,0,NZ)*VX+clamp(i,0,NX)];
+function terrainAt(x,z){
+  const gx=(x-X0)/G,gz=(z-Z0)/G;let i=Math.floor(gx),j=Math.floor(gz);if(i<0||j<0||i>=NX||j>=NZ)return 0;const fx=gx-i,fz=gz-j;
+  const a=HV[j*VX+i],b=HV[j*VX+i+1],c=HV[(j+1)*VX+i],d=HV[(j+1)*VX+i+1];
+  return fx+fz<=1?a+(b-a)*fx+(c-a)*fz:d+(c-d)*(1-fx)+(b-d)*(1-fz);}
+function slopeAt(x,z){const i=Math.round((x-X0)/G),j=Math.round((z-Z0)/G);return Math.hypot(hv(i+1,j)-hv(i-1,j),hv(i,j+1)-hv(i,j-1))/(2*G);}
+function at(x,z){let g=Math.max(0,terrainAt(x,z));
+  for(const b of bridges){if(x<Math.min(b.ax,b.bx)-8||x>Math.max(b.ax,b.bx)+8||z<Math.min(b.az,b.bz)-8||z>Math.max(b.az,b.bz)+8)continue;
+    const ex=b.bx-b.ax,ez=b.bz-b.az,L2=ex*ex+ez*ez,t=clamp(((x-b.ax)*ex+(z-b.az)*ez)/L2,0,1),d=Math.hypot(x-b.ax-ex*t,z-b.az-ez*t);if(d<b.hw)g=Math.max(g,lerp(b.ya,b.yb,t)+0.35);}
+  return g;}
+const waterAt=(x,z)=>{const i=Math.round((x-X0)/G),j=Math.round((z-Z0)/G);if(i<0||j<0||i>NX||j>NZ)return -1e4;return RIV[j*VX+i];};
+
+// ---------- terrain mesh: chunks of 64x64 cells, shared heights, colours baked per vertex
+const C=new THREE.Color(),C2=new THREE.Color();
+const COL={grass:new THREE.Color('#3b6627'),grass2:new THREE.Color('#4d7530'),dry:new THREE.Color('#77783a'),floor:new THREE.Color('#284619'),mud:new THREE.Color('#6b6044'),bed:new THREE.Color('#43503a'),rock:new THREE.Color('#6a665f'),rock2:new THREE.Color('#4c4844'),snow:new THREE.Color('#e9edf3'),out:new THREE.Color('#2f3a31'),dirt:new THREE.Color('#6b5034')};
+const VC=new Float32Array(VX*VZ*3);
+for(let j=0;j<VZ;j++)for(let i=0;i<VX;i++){
+  const x=X0+i*G,z=Z0+j*G,h=HV[j*VX+i],m=maskAt(x,z),sl=Math.hypot(hv(i+1,j)-hv(i-1,j),hv(i,j+1)-hv(i,j-1))/(2*G);
+  C.copy(COL.grass).lerp(COL.grass2,fbm(x/120,z/120,2));C.lerp(COL.dry,sst(0.58,0.75,fbm(x/300+7,z/300,2))*0.8);
+  C.lerp(COL.floor,sst(0.5,0.62,forestD(x,z))*0.85);
+  const wl=RIV[j*VX+i];if(wl>-1e3){C.lerp(h<wl-0.15?COL.bed:COL.mud,0.85);}
+  else{const r=riverAt(x,z);if(r&&r.d<r.hw+9)C.lerp(COL.mud,0.6*(1-sst(r.hw,r.hw+9,r.d)));for(const L of LAKES){const d=Math.hypot(x-L.x,z-L.z);if(d<L.r*1.5){const R=lakeR(L,x,z);if(d<R+14)C.lerp(COL.mud,0.75*(1-sst(R,R+14,d)));}}}
+  const p=pathAt(x,z);if(p&&p.d<p.hw+5)C.lerp(COL.dirt,0.55*(1-sst(p.hw,p.hw+5,p.d)));
+  const rk=Math.max(sst(0.5,0.85,sl),sst(140,195,h));if(rk>0)C.lerp(C2.copy(COL.rock).lerp(COL.rock2,vnoise(x/40,z/40)),rk);
+  if(h>200)C.lerp(COL.snow,sst(200,232,h)*(1-sst(0.85,1.3,sl)));
+  C.lerp(COL.out,1-sst(0,0.12,m));
+  VC.set([C.r,C.g,C.b],(j*VX+i)*3);
+}
+const terrainMat=new THREE.MeshLambertMaterial({vertexColors:true});
+const CH=64, chunks=[];
+for(let cj=0;cj<NZ;cj+=CH)for(let ci=0;ci<NX;ci+=CH){
+  const nx=Math.min(CH,NX-ci),nz=Math.min(CH,NZ-cj),vx=nx+1,vz=nz+1;
+  const pos=new Float32Array(vx*vz*3),nor=new Float32Array(vx*vz*3),col=new Float32Array(vx*vz*3),idx=[];
+  let mx=-1e9;
+  for(let j=0;j<vz;j++)for(let i=0;i<vx;i++){const gi=ci+i,gj=cj+j,k=(j*vx+i)*3,h=hv(gi,gj);pos[k]=X0+gi*G;pos[k+1]=h;pos[k+2]=Z0+gj*G;mx=Math.max(mx,h);
+    const dx=(hv(gi+1,gj)-hv(gi-1,gj))/(2*G),dz=(hv(gi,gj+1)-hv(gi,gj-1))/(2*G),l=Math.hypot(dx,1,dz);nor[k]=-dx/l;nor[k+1]=1/l;nor[k+2]=-dz/l;
+    const s=(gj*VX+gi)*3;col[k]=VC[s];col[k+1]=VC[s+1];col[k+2]=VC[s+2];}
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*vx+i,b=a+1,c=a+vx,d=c+1;idx.push(a,c,b,b,c,d);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setIndex(idx);g.computeBoundingSphere();
+  const m=new THREE.Mesh(g,terrainMat);m.receiveShadow=true;scene.add(m);chunks.push({m,x0:X0+ci*G,x1:X0+(ci+nx)*G,z0:Z0+cj*G,z1:Z0+(cj+nz)*G,top:mx});
+}
+
+// ---------- water surfaces
+const flowTex=(()=>{const c=document.createElement('canvas');c.width=128;c.height=64;const g=c.getContext('2d');g.fillStyle='#ffffff';g.fillRect(0,0,128,64);
+  for(let k=0;k<70;k++){g.fillStyle=`rgba(185,225,240,${0.25+Math.random()*0.4})`;g.fillRect(Math.random()*128,Math.random()*64,8+Math.random()*30,1+Math.random()*1.5);}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;})();
+const riverMat=new THREE.MeshPhongMaterial({color:'#3b8aa3',map:flowTex,shininess:80,specular:0x6aa0b8,transparent:true,opacity:0.9,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+const lakeMat=new THREE.MeshPhongMaterial({color:'#2d7c8f',shininess:90,specular:0x7fb3c4,transparent:true,opacity:0.9});
+function ribbon(pts,mat,yOff){const pos=[],uv=[],idx=[];let k=0;
+  for(let q=0;q<pts.length;q++){const p=pts[q],a=pts[Math.max(0,q-1)],b=pts[Math.min(pts.length-1,q+1)],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l;
+    for(let s=-1;s<=1;s++){const x=p.x+nx*p.hw*s,z=p.z+nz*p.hw*s;pos.push(x,p.y!==undefined?p.y:p.w+yOff,z);uv.push(p.s/14,(s+1)/2);}
+    if(q){const o=(q-1)*3;idx.push(o,o+3,o+1,o+1,o+3,o+4,o+1,o+4,o+2,o+2,o+4,o+5);}k++;}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere();
+  const m=new THREE.Mesh(g,mat);m.receiveShadow=true;scene.add(m);return m;}
+{let run=[];const flush=()=>{if(run.length>1)ribbon(run,riverMat,-0.05);run=[];};
+  for(const p of rs){if(p.lake){flush();continue;}run.push(p);if(p.fall)flush();}flush();}
+for(const L of LAKES){const m=new THREE.Mesh(new THREE.CircleGeometry(L.r*1.34,56),lakeMat);m.rotation.x=-PI/2;m.position.set(L.x,L.w,L.z);m.receiveShadow=true;scene.add(m);}
+// Silverfall: two sheets of falling water, a lip of foam and a plunge pool
+const fallTex=(()=>{const c=document.createElement('canvas');c.width=64;c.height=256;const g=c.getContext('2d');g.fillStyle='#cfe9f3';g.fillRect(0,0,64,256);
+  for(let k=0;k<160;k++){g.fillStyle=`rgba(255,255,255,${0.35+Math.random()*0.6})`;g.fillRect(Math.random()*64,Math.random()*256,1+Math.random()*3,20+Math.random()*60);}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;})();
+const top=rs.find(p=>p.fall), FALL={x:RIVER[FALL_I][0],z:RIVER[FALL_I][1],top:wTop,bot:wTop-40,hw:9};
+const fallSheets=[];
+for(const [k,sp,op] of[[0,1.6,0.92],[1,2.3,0.6]]){
+  const t2=fallTex.clone();t2.needsUpdate=true;t2.repeat.set(2,2);
+  const mat=new THREE.MeshLambertMaterial({map:t2,transparent:true,opacity:op,emissive:0x9fc6d4,emissiveIntensity:0.35,side:THREE.DoubleSide,depthWrite:k===0});
+  const g=new THREE.PlaneGeometry(FALL.hw*2+2-k*2,40,1,10),pa=g.attributes.position;
+  for(let v=0;v<pa.count;v++){const y=pa.getY(v),f=(20-y)/40;pa.setZ(v,Math.sin(Math.min(f*4,1)*PI/2)*4+f*7.5+k*0.6);}g.computeVertexNormals();
+  const m=new THREE.Mesh(g,mat);m.position.set(FALL.x,FALL.top-20,FALL.z);m.rotation.y=PI/2;scene.add(m);fallSheets.push({m,t:t2,sp});}
+
+// ---------- road and trail surfaces
+const roadMatR=new THREE.MeshLambertMaterial({color:'#34333b',polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+const dirtMat=new THREE.MeshLambertMaterial({color:'#6f5234',polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+PATHS.forEach((P_,pi)=>{let run=[];const flush=()=>{if(run.length>1){const pts=run.map(p=>({x:p.x,z:p.z,s:p.s,hw:p.hw,y:0}));
+    const m=ribbon(pts.map(p=>p),P_.paved?roadMatR:dirtMat,0);const pa=m.geometry.attributes.position;
+    for(let v=0;v<pa.count;v++)pa.setY(v,Math.max(0,terrainAt(pa.getX(v),pa.getZ(v)))+0.07+pi*0.004);pa.needsUpdate=true;m.geometry.computeVertexNormals();m.geometry.computeBoundingSphere();}run=[];};
+  for(const p of P_.S){if(p.bridge){flush();continue;}run.push(p);}flush();
+  if(P_.paved){const d=[];for(let k=2;k<P_.S.length-2;k+=3){const a=P_.S[k],b=P_.S[k+1];if(a.bridge)continue;const ya=Math.max(0,terrainAt(a.x,a.z)),yb=Math.max(0,terrainAt(b.x,b.z));d.push([a.x,ya+0.1,a.z,0.3,1,3.2,Math.atan2(b.x-a.x,b.z-a.z),null,-Math.atan2(yb-ya,Math.hypot(b.x-a.x,b.z-a.z))]);}instanced(flatG2,L('#f2c230'),d);}
+});
+// bridges: timber decks with rails and stone piers
+const timber=L('#6e4b2e'),stone=L('#8a867e');
+for(const b of bridges){const len=Math.hypot(b.bx-b.ax,b.bz-b.az),ang=Math.atan2(b.bx-b.ax,b.bz-b.az),cx=(b.ax+b.bx)/2,cz=(b.az+b.bz)/2,cy=(b.ya+b.yb)/2,pitch=Math.atan2(b.yb-b.ya,len);
+  const g=new THREE.Group();g.position.set(cx,cy,cz);g.rotation.order='YXZ';g.rotation.y=ang;g.rotation.x=-pitch;scene.add(g);
+  const deck=new THREE.Mesh(unitBox,timber);deck.scale.set(b.hw*2,0.7,len+2);deck.castShadow=deck.receiveShadow=true;g.add(deck);
+  for(const s of[-1,1]){const r=new THREE.Mesh(unitBox,timber);r.scale.set(0.25,0.25,len+2);r.position.set(s*(b.hw-0.2),1.15,0);g.add(r);
+    for(let z=-len/2;z<=len/2+0.1;z+=3){const p=new THREE.Mesh(unitBox,timber);p.scale.set(0.25,1.2,0.25);p.position.set(s*(b.hw-0.2),0.6,z);g.add(p);}}
+  for(const z of[-len/4,len/4]){const pier=new THREE.Mesh(unitBox,stone);pier.scale.set(b.hw*1.6,10,1.6);pier.position.set(0,-5.3,z);g.add(pier);}
+}
+
+// ---------- trees, bushes and rocks: instanced per 800 m tile, with a cheap far version
+function colG(geo,hex){const g=geo.index?geo.toNonIndexed():geo;const c=new THREE.Color(hex),n=g.attributes.position.count,a=new Float32Array(n*3);for(let k=0;k<n;k++){a[k*3]=c.r;a[k*3+1]=c.g;a[k*3+2]=c.b;}g.setAttribute('color',new THREE.BufferAttribute(a,3));return g;}
+function mergeC(list){let n=0;for(const g of list)n+=g.attributes.position.count;const pos=new Float32Array(n*3),nor=new Float32Array(n*3),col=new Float32Array(n*3),uv=new Float32Array(n*2);let o=0;
+  for(const g of list){if(!g.attributes.normal)g.computeVertexNormals();pos.set(g.attributes.position.array,o*3);nor.set(g.attributes.normal.array,o*3);col.set(g.attributes.color.array,o*3);if(g.attributes.uv)uv.set(g.attributes.uv.array,o*2);o+=g.attributes.position.count;}
+  const m=new THREE.BufferGeometry();m.setAttribute('position',new THREE.BufferAttribute(pos,3));m.setAttribute('normal',new THREE.BufferAttribute(nor,3));m.setAttribute('color',new THREE.BufferAttribute(col,3));m.setAttribute('uv',new THREE.BufferAttribute(uv,2));m.computeBoundingSphere();return m;}
+const P_=(geo,hex,x,y,z,rx,ry,rz,sx,sy,sz)=>colG(partG2(geo,x,y,z,rx||0,ry||0,rz||0,sx||1,sy||1,sz||1),hex);
+const cyl=(r0,r1,h,s)=>new THREE.CylinderGeometry(r0,r1,h,s,1,true), cone=(r,h,s)=>new THREE.ConeGeometry(r,h,s), ico=r=>new THREE.IcosahedronGeometry(r,0);
+const TREE={
+  pine:{hi:mergeC([P_(cyl(0.22,0.38,3.4,5),'#5b4230',0,1.7,0),P_(cone(2.7,4.6,7),'#2d5a32',0,4.6,0),P_(cone(2.1,4,7),'#336b38',0,6.9,0),P_(cone(1.35,3.3,6),'#3a7a3f',0,9.1,0)]),
+        lo:mergeC([P_(cyl(0.25,0.35,3,3),'#5b4230',0,1.5,0),P_(cone(2.6,9,5),'#2f603a',0,6.4,0)]),h:10.8,r:0.42},
+  fir:{hi:mergeC([P_(cyl(0.2,0.32,3,5),'#4d3a2c',0,1.5,0),P_(cone(1.75,10.5,7),'#1f4a2f',0,7.4,0),P_(cone(1.15,4,6),'#25573a',0,12.3,0)]),
+        lo:mergeC([P_(cone(1.7,13,4),'#22502f',0,6.5,0)]),h:14,r:0.36},
+  oak:{hi:mergeC([P_(cyl(0.32,0.55,4.2,6),'#5a4330',0,2.1,0),P_(ico(3),'#4a7d34',0,6.1,0),P_(ico(2.3),'#55893a',1.7,5.4,0.9),P_(ico(2.2),'#41722f',-1.5,5.8,-1.1),P_(ico(1.8),'#5c9240',0.2,7.8,0.3)]),
+        lo:mergeC([P_(cyl(0.35,0.45,4,3),'#5a4330',0,2,0),P_(ico(3.4),'#4a7d34',0,6.1,0,0,0,0,1.1,0.95,1.1)]),h:9,r:0.55},
+  acacia:{hi:mergeC([P_(cyl(0.22,0.38,4.6,5),'#6a5038',0,2.3,0,0,0,0.12),P_(ico(1),'#6f8f3a',0.4,5.2,0,0,0,0,4.2,0.75,3.6),P_(ico(1),'#7a9a42',-1.2,5.0,0.8,0,0,0,2.6,0.55,2.4)]),
+        lo:mergeC([P_(ico(1),'#6f8f3a',0,5,0,0,0,0,4.2,0.8,3.6),P_(cyl(0.3,0.3,4.6,3),'#6a5038',0,2.3,0)]),h:5.8,r:0.35},
+  bush:{hi:mergeC([P_(ico(1.15),'#3f7232',0,0.75,0,0,0,0,1,0.75,1),P_(ico(0.85),'#4a8238',0.9,0.55,0.3),P_(ico(0.75),'#376a2c',-0.7,0.5,-0.4)]),lo:null,h:1.6,r:0},
+  rock:{hi:mergeC([P_(new THREE.DodecahedronGeometry(1,0),'#87827b',0,0.25,0,0,0,0,1.3,0.75,1)]),lo:null,h:1.2,r:0.9},
+};
+const treeMat=new THREE.MeshLambertMaterial({vertexColors:true});
+const TILE=400, tiles=new Map(), trunks=new Map(), TC=16;
+const addTrunk=(x,z,r,top)=>{if(!r)return;const k=Math.floor(x/TC)*10007+Math.floor(z/TC);let l=trunks.get(k);if(!l){l=[];trunks.set(k,l);}l.push([x,z,r,top]);};
+const place=(type,x,z,s,ry,tint,lean)=>{const key=Math.floor((x-X0)/TILE)*101+Math.floor((z-Z0)/TILE);let t=tiles.get(key);if(!t){t={cx:X0+(Math.floor((x-X0)/TILE)+0.5)*TILE,cz:Z0+(Math.floor((z-Z0)/TILE)+0.5)*TILE,lists:{}};tiles.set(key,t);}
+  (t.lists[type]=t.lists[type]||[]).push([x,at(x,z)-0.15*s,z,s,s,s,ry,tint,lean||0,0]);const T=TREE[type];addTrunk(x,z,T.r*s,at(x,z)+T.h*s);};
+const SAFARI={x0:-1995,x1:-1490,z0:-1225,z1:-925};
+const trnd=mulberry32(5150);const TR=(a,b)=>a+trnd()*(b-a);
+const tints=['#ffffff','#eef6e6','#f4ffe9','#dfeed2','#fff7e6','#e6f2dc'];
+const clearOf=(x,z,pad)=>{const p=pathAt(x,z);if(p&&p.d<p.hw+pad)return false;const r=riverAt(x,z);if(r&&r.d<r.hw+pad+1)return false;for(const L of LAKES)if(Math.hypot(x-L.x,z-L.z)<lakeR(L,x,z)+pad+2)return false;
+  if(rectD(PLAZA,x,z)<12)return false;for(const b of bridges)if(Math.hypot(x-(b.ax+b.bx)/2,z-(b.az+b.bz)/2)<20)return false;if(Math.hypot(x-FALL.x,z-FALL.z)<30)return false;return true;};
+const SP=11;
+for(let gz=Z0+SP/2;gz<RES.z1;gz+=SP)for(let gx=X0+SP/2;gx<RES.x1;gx+=SP){
+  const x=gx+TR(-4.5,4.5),z=gz+TR(-4.5,4.5),m=maskAt(x,z);if(m<0.6)continue;
+  const h=terrainAt(x,z),sl=slopeAt(x,z),fd=forestD(x,z);
+  const inSaf=inRect(SAFARI,x,z);
+  if(inSaf){if(trnd()<0.022&&clearOf(x,z,4))place('acacia',x,z,TR(0.9,1.3),TR(0,TAU),pick(tints));continue;}
+  let pr=0.015+0.9*sst(0.52,0.64,fd);if(h>150)pr*=0.35;if(h>195||sl>0.8)pr=0;
+  const roll=trnd();
+  if(roll<pr){if(!clearOf(x,z,2.5))continue;const hi=h>70?0.85:h>35?0.55:0.25,t=trnd()<hi?(trnd()<0.4?'fir':'pine'):'oak';place(t,x,z,TR(0.75,1.45),TR(0,TAU),pick(tints),TR(-0.05,0.05));}
+  else if(roll<pr+0.05){if(clearOf(x,z,1.2))place(sl>0.45||h>120?'rock':'bush',x,z,TR(0.6,1.6),TR(0,TAU),pick(tints));}
+}
+// boulders along the river and up in the mountains
+for(let k=0;k<rs.length;k+=3){const p=rs[k];if(p.lake)continue;for(const s of[-1,1])if(trnd()<0.5){const a=TR(0,TAU),d=p.hw+TR(1.5,6);const x=p.x+Math.cos(a)*d,z=p.z+Math.sin(a)*d;if(clearOf(x,z,0.3))place('rock',x,z,TR(0.8,2.2),TR(0,TAU),'#ffffff');}}
+const tileMeshes=[];
+for(const t of tiles.values()){const meshes={hi:[],lo:[]};
+  for(const type in t.lists){const T=TREE[type],list=t.lists[type];
+    for(const lvl of['hi','lo']){const src=T[lvl]||(lvl==='lo'?null:null);if(!src)continue;
+      const g=new THREE.BufferGeometry();for(const a in src.attributes)g.setAttribute(a,src.attributes[a]);g.boundingSphere=new THREE.Sphere(new THREE.Vector3(t.cx,100,t.cz),TILE*0.72+140);
+      const im=new THREE.InstancedMesh(g,treeMat,list.length);const mm=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),pp=new THREE.Vector3(),ss=new THREE.Vector3(),cc=new THREE.Color();
+      list.forEach((it,k)=>{e.set(it[8],it[6],it[9],'YXZ');q.setFromEuler(e);mm.compose(pp.set(it[0],it[1],it[2]),q,ss.set(it[3],it[4],it[5]));im.setMatrixAt(k,mm);im.setColorAt(k,cc.set(it[7]));});
+      im.castShadow=lvl==='hi'&&type!=='rock'&&type!=='bush';im.receiveShadow=true;scene.add(im);meshes[lvl].push(im);}
+    if(!T.lo){meshes.small=meshes.small||[];meshes.small.push(meshes.hi.pop());}}
+  tileMeshes.push({cx:t.cx,cz:t.cz,...meshes,small:meshes.small||[]});}
+function treeCollide(o,r){let imp=0;const i0=Math.floor((o.x-r-2)/TC),i1=Math.floor((o.x+r+2)/TC),j0=Math.floor((o.z-r-2)/TC),j1=Math.floor((o.z+r+2)/TC);
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const l=trunks.get(i*10007+j);if(!l)continue;
+    for(const t of l){const dx=o.x-t[0],dz=o.z-t[1],rr2=r+t[2],d=Math.hypot(dx,dz);if(d<rr2&&d>1e-4){const nx=dx/d,nz=dz/d;o.x=t[0]+nx*rr2;o.z=t[1]+nz*rr2;imp=Math.max(imp,bounce(o,nx,nz));}}}
+  return imp;}
+function treeTop(x,z){const l=trunks.get(Math.floor(x/TC)*10007+Math.floor(z/TC));let top=-1;if(l)for(const t of l)if(Math.hypot(x-t[0],z-t[1])<t[2]*5)top=Math.max(top,t[3]);return top;}
+
+// ---------- places: entrance arch, visitor lodge, car park, lookouts, safari fence
+function sign(text,fg,x,y,z,w){const s=labelSprite(text,'#10281a',fg,w);s.position.set(x,y,z);scene.add(s);return s;}
+{const S=PATHS[0].S,a=S[10],b=S[11],ang=Math.atan2(b.x-a.x,b.z-a.z),nx=Math.cos(ang),nz=-Math.sin(ang),y=a.y;
+  for(const s of[-1,1]){const px=a.x+nx*s*8.5,pz=a.z+nz*s*8.5,p=new THREE.Mesh(unitBox,timber);p.scale.set(1.2,8,1.2);p.position.set(px,y+4,pz);p.castShadow=true;scene.add(p);addExtra({x0:px-0.7,x1:px+0.7,z0:pz-0.7,z1:pz+0.7,h:y+8});}
+  const beam=new THREE.Mesh(unitBox,timber);beam.scale.set(19,1,1.2);beam.position.set(a.x,y+8.2,a.z);beam.rotation.y=ang+PI/2;scene.add(beam);
+  sign('EMERALD VALLEY RESERVE','#9dff9a',a.x,y+10.2,a.z,22);}
+{const y=plazaY;
+  slabR({x0:-2478,x1:-2430,z0:-1031,z1:-1007},y+0.06,L('#3a3940'));
+  const lines=[];for(let x=-2476;x<=-2432;x+=6)lines.push([x,y+0.08,-1019,0.15,1,6]);instanced(flatG2,L('#e8e6ea'),lines);
+  for(const x of[-2467,-2455,-2437])townParking.push([x,-1019,0,y]);
+  const lx0=-2510,lx1=-2484,lz0=-1002,lz1=-982,lw=lx1-lx0,ld=lz1-lz0,cx=(lx0+lx1)/2,cz=(lz0+lz1)/2;
+  const lodge=new THREE.Mesh(unitBox,L('#8a5a3a'));lodge.scale.set(lw,6,ld);lodge.position.set(cx,y+3,cz);lodge.castShadow=lodge.receiveShadow=true;scene.add(lodge);
+  const R0=(ld/2+1.2)/0.866,rg=new THREE.CylinderGeometry(R0,R0,lw+3,3);rg.rotateZ(PI/2);rg.rotateX(-PI/2);
+  const roof=new THREE.Mesh(rg,L('#35553a'));roof.scale.y=0.34;roof.position.set(cx,y+6+0.5*R0*0.34,cz);roof.castShadow=true;scene.add(roof);
+  const glass=new THREE.MeshLambertMaterial({color:'#28465a',emissive:0xffc070,emissiveIntensity:0.15});
+  const w1=new THREE.Mesh(unitBox,glass);w1.scale.set(0.2,2.2,ld-8);w1.position.set(lx1+0.05,y+3.4,cz+2);scene.add(w1);
+  const w2=new THREE.Mesh(unitBox,glass);w2.scale.set(lw-6,2.2,0.2);w2.position.set(cx,y+3.4,lz0-0.05);scene.add(w2);
+  const door=new THREE.Mesh(unitBox,L('#4a3020'));door.scale.set(0.25,3.6,3);door.position.set(lx1+0.1,y+1.8,cz-5);scene.add(door);
+  addExtra({x0:lx0,x1:lx1,z0:lz0,z1:lz1,h:y+9});
+  sign('VISITOR CENTRE','#ffd27a',lx1+3,y+11,cz,14);
+  const tables=[];for(const [tx,tz] of[[-2505,-1014],[-2492,-1022],[-2505,-1028]])tables.push([tx,y+0.75,tz,2.6,0.12,1.2],[tx,y+0.42,tz-1,2.6,0.08,0.4],[tx,y+0.42,tz+1,2.6,0.08,0.4]);instanced(unitBox,timber,tables,{cast:true});}
+for(const [x,z] of[[-3530,-1248],[-3486,-1478]]){const y=at(x,z);const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);
+  const d=new THREE.Mesh(unitBox,timber);d.scale.set(7,0.4,7);d.position.y=0.2;g.add(d);
+  for(const [a,b,sx,sz] of[[0,3.4,7,0.2],[0,-3.4,7,0.2],[3.4,0,0.2,7],[-3.4,0,0.2,7]]){const r=new THREE.Mesh(unitBox,timber);r.scale.set(sx,0.2,sz);r.position.set(a,1.25,b);g.add(r);}
+  sign('SILVERFALL LOOKOUT','#bfe9ff',x,y+5,z,12);}
+{const S=SAFARI,posts=[],rails=[],gate=-1750,gw=9,fy=(x,z)=>at(x,z);
+  const seg=(x0,z0,x1,z1)=>{const len=Math.hypot(x1-x0,z1-z0),n=Math.ceil(len/6);for(let k=0;k<=n;k++){const x=lerp(x0,x1,k/n),z=lerp(z0,z1,k/n);posts.push([x,fy(x,z)+0.9,z,0.22,1.8,0.22]);}
+    for(let k=0;k<n;k++){const xa=lerp(x0,x1,k/n),za=lerp(z0,z1,k/n),xb=lerp(x0,x1,(k+1)/n),zb=lerp(z0,z1,(k+1)/n),ya=fy(xa,za),yb=fy(xb,zb),mx=(xa+xb)/2,mz=(za+zb)/2,l=Math.hypot(xb-xa,zb-za),ry=Math.atan2(xb-xa,zb-za),rx=-Math.atan2(yb-ya,l);
+      for(const hh of[0.7,1.45])rails.push([mx,(ya+yb)/2+hh,mz,0.1,0.12,l,ry,null,rx]);}
+    const bx={x0:Math.min(x0,x1)-0.25,x1:Math.max(x0,x1)+0.25,z0:Math.min(z0,z1)-0.25,z1:Math.max(z0,z1)+0.25,h:fy(x0,z0)+1.8};addExtra(bx);};
+  seg(S.x0,S.z1,gate-gw,S.z1);seg(gate+gw,S.z1,S.x1,S.z1);seg(S.x1,S.z1,S.x1,S.z0);seg(S.x1,S.z0,S.x0,S.z0);seg(S.x0,S.z0,S.x0,S.z1);
+  instanced(unitBox,timber,posts,{cast:true});instanced(unitBox,L('#7a5a3a'),rails);
+  sign('SAVANNA SAFARI PARK','#ffd27a',gate,fy(gate,S.z1)+7,S.z1,18);
+  for(const s of[-1,1]){const x=gate+s*(gw+0.6),p=new THREE.Mesh(unitBox,timber);p.scale.set(1,4.6,1);p.position.set(x,fy(x,S.z1)+2.3,S.z1);p.castShadow=true;scene.add(p);}}
+
+// ---------- animals: deer in the woods, elephants, giraffes and zebras in the safari park
+const stripeTex=(()=>{const c=document.createElement('canvas');c.width=128;c.height=128;const g=c.getContext('2d');g.fillStyle='#f4f1ea';g.fillRect(0,0,128,128);g.fillStyle='#1b1a1c';
+  for(let x=0;x<128;x+=14){g.beginPath();g.moveTo(x,0);for(let y=0;y<=128;y+=16)g.lineTo(x+Math.sin(y*0.09+x)*3,y);g.lineTo(x+6+Math.sin(x)*2,128);for(let y=128;y>=0;y-=16)g.lineTo(x+6+Math.sin(y*0.09+x)*3,y);g.fill();}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;})();
+const spotTex=(()=>{const c=document.createElement('canvas');c.width=128;c.height=128;const g=c.getContext('2d');g.fillStyle='#f0d9a8';g.fillRect(0,0,128,128);g.fillStyle='#a0612a';
+  for(let y=4;y<128;y+=24)for(let x=(y/24%2)*12;x<128;x+=24){g.beginPath();for(let k=0;k<6;k++){const a=k/6*TAU,r=9+Math.random()*3;g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);}g.fill();}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;})();
+const B=()=>new THREE.BoxGeometry(1,1,1);
+const SPEC={
+  deer:{mat:new THREE.MeshLambertMaterial({vertexColors:true}),walk:1.4,run:10,flee:24,leg:0.95,legW:0.1,
+    body:[[B(),'#8a5a32',0,1.0,0,0.5,0.55,1.25],[B(),'#efe6da',0,1.05,-0.63,0.32,0.3,0.06],[B(),'#b98a5c',0,0.8,0,0.42,0.12,1.0]],
+    neck:{pivot:[0,1.15,0.5],parts:[[B(),'#8a5a32',0,0.28,0.12,0.22,0.6,0.25,-0.55],[B(),'#7a4e2a',0,0.55,0.32,0.22,0.24,0.44],[B(),'#2a1d14',0,0.57,0.56,0.12,0.1,0.06],[B(),'#8a5a32',0.13,0.7,0.24,0.06,0.18,0.1,0,0,-0.5],[B(),'#8a5a32',-0.13,0.7,0.24,0.06,0.18,0.1,0,0,0.5]]},
+    antler:[[B(),'#d9c7a2',0.09,0.92,0.22,0.04,0.42,0.04,0,0,-0.35],[B(),'#d9c7a2',-0.09,0.92,0.22,0.04,0.42,0.04,0,0,0.35],[B(),'#d9c7a2',0.16,1.04,0.3,0.03,0.25,0.03,0.6,0,-0.6],[B(),'#d9c7a2',-0.16,1.04,0.3,0.03,0.25,0.03,0.6,0,0.6]],
+    legCol:'#6b4426',hips:[[0.17,0.95,0.48],[-0.17,0.95,0.48],[0.17,0.95,-0.48],[-0.17,0.95,-0.48]]},
+  zebra:{mat:new THREE.MeshLambertMaterial({vertexColors:true,map:stripeTex}),walk:1.3,run:8.5,flee:16,leg:1.05,legW:0.13,
+    body:[[B(),'#ffffff',0,1.3,0,0.6,0.7,1.6],[B(),'#222222',0,1.25,-0.86,0.08,0.7,0.1,0.3]],
+    neck:{pivot:[0,1.45,0.65],parts:[[B(),'#ffffff',0,0.35,0.15,0.28,0.85,0.36,-0.6],[B(),'#222222',0,0.48,0.02,0.06,0.8,0.12,-0.6],[B(),'#ffffff',0,0.62,0.52,0.26,0.3,0.62,0.5],[B(),'#1a1a1a',0,0.42,0.8,0.2,0.18,0.12,0.5]]},
+    legCol:'#ffffff',hips:[[0.2,1.05,0.6],[-0.2,1.05,0.6],[0.2,1.05,-0.6],[-0.2,1.05,-0.6]]},
+  giraffe:{mat:new THREE.MeshLambertMaterial({vertexColors:true,map:spotTex}),walk:1.2,run:6,flee:14,leg:1.9,legW:0.16,
+    body:[[B(),'#ffffff',0,2.25,0,0.8,0.95,1.7,0.12],[B(),'#6a4a2a',0,2.0,-0.95,0.08,0.9,0.08,0.2]],
+    neck:{pivot:[0,2.55,0.65],parts:[[B(),'#ffffff',0,1.2,0.38,0.32,2.6,0.38,-0.32],[B(),'#ffffff',0,2.5,0.75,0.28,0.32,0.66,0.35],[B(),'#4a3420',0.08,2.78,0.62,0.05,0.25,0.05],[B(),'#4a3420',-0.08,2.78,0.62,0.05,0.25,0.05]]},
+    legCol:'#ffffff',hips:[[0.26,1.9,0.62],[-0.26,1.9,0.62],[0.26,1.9,-0.62],[-0.26,1.9,-0.62]]},
+  elephant:{mat:new THREE.MeshLambertMaterial({vertexColors:true}),walk:1.1,run:3.4,flee:0,leg:1.65,legW:0.55,
+    body:[[B(),'#7f7b77',0,2.5,0,1.9,2.0,3.0],[B(),'#77736f',0,3.35,-0.2,1.6,0.5,2.4],[B(),'#6a6662',0,2.1,-1.55,0.12,1.0,0.1,0.4]],
+    neck:{pivot:[0,2.9,1.45],parts:[[B(),'#7f7b77',0,0.1,0.45,1.3,1.4,1.0],[B(),'#77736f',0.78,0.05,0.25,0.12,1.3,1.1,0,-0.35],[B(),'#77736f',-0.78,0.05,0.25,0.12,1.3,1.1,0,0.35],
+      [B(),'#7f7b77',0,-0.55,1.0,0.4,0.9,0.4,0.25],[B(),'#7a7672',0,-1.25,1.15,0.32,0.8,0.32,0.05],[B(),'#77736f',0,-1.85,1.2,0.26,0.6,0.26,-0.2],[B(),'#f2ead8',0.3,-0.55,0.95,0.1,0.1,0.8,-0.5],[B(),'#f2ead8',-0.3,-0.55,0.95,0.1,0.1,0.8,-0.5]]},
+    legCol:'#76726e',hips:[[0.6,1.65,1.0],[-0.6,1.65,1.0],[0.6,1.65,-1.0],[-0.6,1.65,-1.0]]},
+};
+const partList=l=>mergeC(l.map(p=>P_(p[0],p[1],p[2],p[3],p[4],p[8]||0,p[9]||0,p[10]||0,p[5],p[6],p[7])));
+for(const k in SPEC){const s=SPEC[k];s.bodyG=partList(s.body);s.neckG=partList(s.neck.parts);if(s.antler)s.neckM=partList([...s.neck.parts,...s.antler]);
+  const lg=colG(new THREE.BoxGeometry(s.legW,s.leg,s.legW*1.15).translate(0,-s.leg/2,0),s.legCol);s.legG=lg;}
+const ANIMALS=[];
+function makeAnimal(kind,x,z,area){const s=SPEC[kind],g=new THREE.Group();
+  const body=new THREE.Mesh(s.bodyG,s.mat);body.castShadow=kind!=='deer';g.add(body);
+  const neck=new THREE.Group();neck.position.set(...s.neck.pivot);const nm=new THREE.Mesh(kind==='deer'&&Math.random()<0.4?s.neckM:s.neckG,s.mat);neck.add(nm);g.add(neck);
+  const legs=s.hips.map(hp=>{const l=new THREE.Mesh(s.legG,s.mat);l.position.set(...hp);g.add(l);return l;});
+  const sc=kind==='elephant'?rr(0.85,1.1):rr(0.9,1.08);g.scale.setScalar(sc);
+  scene.add(g);const a={kind,s,g,neck,legs,x,z,h:rr(0,TAU),v:0,state:'graze',timer:rr(1,6),tx:x,tz:z,area,phase:rr(0,TAU),grazeK:0};ANIMALS.push(a);return a;}
+const DEER_HOMES=[[-2700,-1100],[-3000,-820],[-2300,-1700],[-1700,-2050],[-2000,-330],[-2600,-330],[-1500,-1800],[-3150,-1950],[-1150,-700]];
+const okSpot=(x,z)=>clearOf(x,z,0)&&maskAt(x,z)>0.8&&slopeAt(x,z)<0.45;
+for(const [hx,hz] of DEER_HOMES){const area={x0:hx-220,x1:hx+220,z0:hz-220,z1:hz+220};for(let k=0;k<4;k++){let x,z,n=0;do{x=hx+rr(-60,60);z=hz+rr(-60,60);}while(!okSpot(x,z)&&++n<20);makeAnimal('deer',x,z,area);}}
+const SAFE={x0:SAFARI.x0+12,x1:SAFARI.x1-12,z0:SAFARI.z0+12,z1:SAFARI.z1-12};
+for(const [kind,n] of[['elephant',6],['giraffe',7],['zebra',12]])for(let k=0;k<n;k++){const x=rr(SAFE.x0,SAFE.x1),z=rr(SAFE.z0,SAFE.z1);makeAnimal(kind,x,z,SAFE);}
+let trumpetT=8;
+function trumpet(a){if(!AMB)return;const p=oneShot(a.x,3,a.z,14,1),t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain(),bp=AC.createBiquadFilter();bp.type='bandpass';bp.frequency.value=900;bp.Q.value=2;o.type='sawtooth';
+  o.frequency.setValueAtTime(380,t);o.frequency.linearRampToValueAtTime(720,t+0.25);o.frequency.linearRampToValueAtTime(560,t+1.1);g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(0.22,t+0.12);g.gain.linearRampToValueAtTime(0.0001,t+1.2);o.connect(bp).connect(g).connect(p);o.start(t);o.stop(t+1.25);}
+function updateAnimals(dt){const cx=camera.position.x,cz=camera.position.z;const thr=P.car||P;const tx=thr.x,tz=thr.z;
+  for(const a of ANIMALS){const dc=Math.abs(a.x-cx)+Math.abs(a.z-cz);a.g.visible=dc<340;if(dc>480)continue;
+    const s=a.s,dT=Math.hypot(a.x-tx,a.z-tz),threat=s.flee&&dT<s.flee*(P.car?1.5:1)&&!P.air;
+    a.timer-=dt;
+    if(threat&&a.state!=='run'){a.state='run';a.timer=rr(2.5,4);}
+    if(a.state==='run'){const away=Math.atan2(a.x-tx,a.z-tz);a.want=away+Math.sin(simT*1.3+a.phase)*0.4;if(a.timer<=0&&!threat){a.state='graze';a.timer=rr(3,8);}}
+    else if(a.state==='graze'){if(a.timer<=0){a.state='walk';a.timer=rr(6,16);let n=0;do{a.tx=rr(a.area.x0,a.area.x1);a.tz=rr(a.area.z0,a.area.z1);}while(!okSpot(a.tx,a.tz)&&++n<12);}}
+    else{a.want=Math.atan2(a.tx-a.x,a.tz-a.z);if(a.timer<=0||Math.hypot(a.tx-a.x,a.tz-a.z)<3){a.state='graze';a.timer=rr(4,12);}}
+    if(!inRect(a.area,a.x,a.z))a.want=Math.atan2((a.area.x0+a.area.x1)/2-a.x,(a.area.z0+a.area.z1)/2-a.z);
+    const vt=a.state==='run'?s.run:a.state==='walk'?s.walk:0;a.v=lerp(a.v,vt,Math.min(1,(a.state==='run'?3:1.5)*dt));
+    if(a.want!==undefined&&a.v>0.05)a.h+=angDiff(a.h,a.want)*Math.min(1,(a.state==='run'?4:1.6)*dt);
+    const nx=a.x+Math.sin(a.h)*a.v*dt,nz=a.z+Math.cos(a.h)*a.v*dt;
+    if(waterAt(nx,nz)>-1e3&&a.kind!=='elephant'){a.h+=PI*0.5*dt*4;}else{a.x=nx;a.z=nz;}
+    if(P.car){const d=Math.hypot(a.x-P.car.x,a.z-P.car.z),r=a.kind==='elephant'?3.4:1.8;if(d<r&&d>1e-3){a.x=P.car.x+(a.x-P.car.x)/d*r;a.z=P.car.z+(a.z-P.car.z)/d*r;if(a.kind==='elephant'){P.car.vx*=0.5;P.car.vz*=0.5;P.car.speed*=0.5;}}}
+    a.phase+=a.v*dt*(a.kind==='elephant'?2.2:a.kind==='giraffe'?2.4:3.4);
+    const sw=Math.sin(a.phase)*Math.min(0.55,a.v*(a.state==='run'?0.08:0.3));
+    a.legs[0].rotation.x=sw;a.legs[3].rotation.x=sw;a.legs[1].rotation.x=-sw;a.legs[2].rotation.x=-sw;
+    a.grazeK=lerp(a.grazeK,a.state==='graze'?1:0,Math.min(1,2*dt));
+    a.neck.rotation.x=a.grazeK*(a.kind==='giraffe'?0.5:a.kind==='elephant'?0.25:1.05)+(a.state==='run'?-0.15:0)+Math.sin(simT*2+a.phase)*0.03;
+    a.g.position.set(a.x,at(a.x,a.z)+(a.state==='run'?Math.abs(Math.sin(a.phase))*0.12:0),a.z);a.g.rotation.y=a.h;
+    if(a.kind==='elephant'&&dT<90&&!P.air){trumpetT-=dt*0.25;if(trumpetT<=0){trumpetT=rr(10,25);trumpet(a);}}
+  }}
+
+// ---------- per frame: tree level of detail, waterfall, mist, river flow, forest sounds
+let fxT=0, inside=false, birdT=2;
+function update(dt){
+  const cx=camera.position.x,cz=camera.position.z,far=Math.max(900,scene.fog.far+200),alt=camera.position.y-at(cx,cz);
+  for(const t of tileMeshes){const d=Math.hypot(Math.max(Math.abs(t.cx-cx)-TILE/2,0),Math.max(Math.abs(t.cz-cz)-TILE/2,0));const near=d<(alt>120?260:150);
+    for(const m of t.hi)m.visible=near;for(const m of t.lo)m.visible=!near&&d<far;for(const m of t.small)m.visible=d<(alt>120?320:220);}
+  for(const c of chunks){const d=Math.hypot(Math.max(c.x0-cx,0,cx-c.x1),Math.max(c.z0-cz,0,cz-c.z1));c.m.visible=d<far+Math.max(0,c.top-camera.position.y)*2;}
+  for(const f of fallSheets)f.t.offset.y+=dt*f.sp*0.5;
+  flowTex.offset.x-=dt*0.35;
+  const df=Math.hypot(cx-FALL.x,cz-FALL.z);
+  fxT-=dt;if(fxT<=0&&df<600){fxT=0.12;puff(FALL.x+rr(-2,10),FALL.bot+rr(0.5,3),FALL.z+rr(-FALL.hw,FALL.hw),0xeef7ff,rr(3,5),rr(9,14),rr(2,3),rr(1,2.4),0.32,rr(0.5,2),rr(-1,1));
+    if(Math.random()<0.5)puff(FALL.x+rr(-1,1),FALL.top+0.3,FALL.z+rr(-FALL.hw,FALL.hw),0xffffff,1.2,3,0.8,-1,0.5,1.5,0);}
+  updateAnimals(dt);
+  const me=P.car||P.air||P.boat||P,x=me.x,z=me.z,inRes=x<RES.x1-150&&maskAt(x,z)>0.5;
+  if(inRes&&!inside&&state==='play')toast(z<-450?'Emerald Valley Reserve · Silverfall, Emerald Lake and the Savanna Safari Park':'Pinewood Hills · trails lead south into Emerald Valley Reserve');
+  inside=inRes;
+  if(AMB&&typeof noiseBuf!=='undefined'&&noiseBuf){const A=AMB,t=AC.currentTime;
+    if(!A.fall){A.fall=loopSrc(noiseBuf,'lowpass',650,0,A.bus);A.stream=loopSrc(noiseBuf,'bandpass',1500,0.8,A.bus);A.leaves=loopSrc(noiseBuf,'highpass',2400,0,A.bus);}
+    const r=riverAt(cx,cz),dr=r?Math.max(0,r.d-r.hw):999,altK=clamp(1-alt/200,0,1);
+    A.fall.g.gain.setTargetAtTime(clamp(1-df/420,0,1)**1.6*0.32*altK,t,0.3);
+    A.stream.g.gain.setTargetAtTime(clamp(1-dr/60,0,1)*0.05*altK,t,0.3);A.stream.f.frequency.setTargetAtTime(1200+Math.sin(simT*3.1)*400,t,0.2);
+    const fz=inRes?sst(0.45,0.62,forestD(cx,cz)):0;A.leaves.g.gain.setTargetAtTime(fz*(0.012+0.012*Math.sin(simT*0.6)**2)*altK,t,0.5);
+    birdT-=dt;if(birdT<=0){birdT=rr(0.8,2.6);if(inRes&&nightF<0.5&&alt<50){const a=Math.random()*TAU,p=oneShot(cx+Math.cos(a)*rr(10,35),rr(6,14),cz+Math.sin(a)*rr(10,35),6,1.2),n=2+Math.floor(Math.random()*5),f=rr(1800,4600);for(let k=0;k<n;k++)chirp(p,t+k*rr(0.08,0.2),f*rr(0.85,1.15));}}}
+}
+
+// ---------- map art: one image of the whole region for the city map and the minimap
+const mapImg=document.createElement('canvas');mapImg.width=NX;mapImg.height=NZ;
+{const g=mapImg.getContext('2d'),id=g.createImageData(NX,NZ),D=id.data;
+  for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++){const k=(j*VX+i),x=X0+i*G,z=Z0+j*G,o=((NZ-1-j)*NX+i)*4,m=maskAt(x,z);
+    const sh=clamp(1+(hv(i-1,j)-hv(i+1,j))*0.025-(hv(i,j-1)-hv(i,j+1))*0.025,0.6,1.35);
+    let r=VC[k*3],gg=VC[k*3+1],b=VC[k*3+2];
+    if(RIV[k]>-1e3){r=0.11;gg=0.42;b=0.55;}
+    else{const f=sst(0.52,0.64,forestD(x,z))*0.35*m;r*=sh*(1-f);gg*=sh*(1-f*0.6);b*=sh*(1-f);}
+    D[o]=r*255;D[o+1]=gg*255;D[o+2]=b*255;D[o+3]=m<0.05?0:255;}
+  g.putImageData(id,0,0);
+}
+// draws the region with a canvas transform that maps world (x,z) to the canvas
+function drawMap(ctx,a,b,c,d,e,f){ctx.save();ctx.transform(a,b,c,d,e,f);ctx.imageSmoothingEnabled=true;ctx.drawImage(mapImg,0,0);
+  const U=x=>(x-X0)/G,V=z=>NZ-(z-Z0)/G;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.strokeStyle='#1d6a8c';for(let k=0;k<rs.length-1;k++){const p=rs[k],q=rs[k+1];if(p.lake&&q.lake)continue;ctx.lineWidth=Math.max(0.5,2*p.hw/G);ctx.beginPath();ctx.moveTo(U(p.x),V(p.z));ctx.lineTo(U(q.x),V(q.z));ctx.stroke();}
+  ctx.fillStyle='#1d6a8c';for(const L2 of LAKES){ctx.beginPath();for(let k=0;k<=48;k++){const an=k/48*TAU,R=lakeR(L2,L2.x+Math.cos(an),L2.z+Math.sin(an));const x=L2.x+Math.cos(an)*R,z=L2.z+Math.sin(an)*R;k?ctx.lineTo(U(x),V(z)):ctx.moveTo(U(x),V(z));}ctx.fill();}
+  for(const P2 of PATHS){ctx.strokeStyle=P2.paved?'#55526a':'#b38b58';ctx.lineWidth=Math.max(P2.paved?0.9:0.45,2*P2.hw/G);ctx.beginPath();P2.S.forEach((p,k)=>{k?ctx.lineTo(U(p.x),V(p.z)):ctx.moveTo(U(p.x),V(p.z));});ctx.stroke();}
+  ctx.strokeStyle='#ffd27a';ctx.lineWidth=0.4;ctx.strokeRect(U(SAFARI.x0),V(SAFARI.z1),(SAFARI.x1-SAFARI.x0)/G,(SAFARI.z1-SAFARI.z0)/G);
+  ctx.fillStyle='#b9bcc6';ctx.fillRect(U(-2510),V(-982),2.6,2);
+  ctx.restore();}
+function placeName(x,z){if(maskAt(x,z)<0.5)return null;
+  if(Math.hypot(x-FALL.x,z-FALL.z)<320)return 'Silverfall';
+  for(const L of LAKES)if(L.irr&&Math.hypot(x-L.x,z-L.z)<L.r*1.4)return L.name;
+  if(inRect(SAFARI,x,z))return 'Savanna Safari Park';
+  if(x<-3350)return 'Silverpeak Mountains';
+  if(z>-450)return 'Pinewood Hills';
+  return 'Emerald Valley Reserve';}
+return {chunks,tileMeshes,at,slope:slopeAt,trees:treeCollide,treeTop,update,drawMap,placeName,X0,Z0,G,NX,NZ,FALL,LAKES,SAFARI,PLAZA,plazaY,paths:PATHS,animals:ANIMALS};
+})();
+RH=RV;
+
 
 // ================= sky: stars, clouds, sun, rain =================
 const stars=(()=>{
@@ -1286,7 +1710,7 @@ function baseGround(x,z){
   const lx=((x+HALF)%CELL+CELL)%CELL, lz=((z+HALF)%CELL+CELL)%CELL;
   return (lx>ROAD/2&&lx<CELL-ROAD/2&&lz>ROAD/2&&lz<CELL-ROAD/2)?0.25:0;
 }
-function groundAt(x,z){let g=baseGround(x,z);for(const r of ramps){const h=rampH(r,x,z);if(h>g)g=h;}return g;}
+function groundAt(x,z){let g=baseGround(x,z);if(RH&&x<RES.x1&&x>RES.x0&&z>RES.z0&&z<RES.z1){const t=RH.at(x,z);if(t>g)g=t;}for(const r of ramps){const h=rampH(r,x,z);if(h>g)g=h;}return g;}
 function pointInBuilding(x,z){
   const b=blockAt(Math.floor((x+HALF)/CELL),Math.floor((z+HALF)/CELL));
   if(b)for(const bx of b.boxes)if(x>bx.x0&&x<bx.x1&&z>bx.z0&&z<bx.z1)return true;
@@ -1320,6 +1744,7 @@ function collide(o,r){
     for(const bx of b.boxes)impact=Math.max(impact,pushBox(o,r,bx));
   }
   for(const bx of extraAt(o.x,o.z))if(o.x>bx.x0-6&&o.x<bx.x1+6&&o.z>bx.z0-6&&o.z<bx.z1+6)impact=Math.max(impact,pushBox(o,r,bx));
+  if(RH&&o.x<RES.x1+4)impact=Math.max(impact,RH.trees(o,r));
   if(o.x<BOUND.x0&&!inRect(AIRPORT,o.x,o.z)){
     const cx=clamp(o.x,AIRPORT.x0,AIRPORT.x1),cz=clamp(o.z,AIRPORT.z0,AIRPORT.z1),d1=BOUND.x0-o.x,d2=Math.hypot(cx-o.x,cz-o.z);
     if(d1<=d2){o.x=BOUND.x0;impact=Math.max(impact,bounce(o,1,0));}
@@ -2831,6 +3256,7 @@ let airspaceT=0;
 function airCollide(a,prevY){
   const T=a.T, fx=Math.sin(a.h), fz=Math.cos(a.h), rx=fz, rz=-fx;
   let ground=groundAt(a.x,a.z);
+  if(RH&&a.airborne&&a.x<RES.x1){const tt=RH.treeTop(a.x,a.z),hs=a.speedNow||Math.hypot(a.vx||0,a.vz||0);if((tt>0&&a.y<tt-1.2&&a.y>ground+0.5)||(a.y<ground+0.4&&hs>10&&RH.slope(a.x,a.z)>0.3)){crashAir(a);return;}}
   const ctop=topAt(a.x,a.z);
   if(ctop>0){ if(prevY>=ctop-0.5)ground=Math.max(ground,ctop); else if(a.y<ctop-0.3){crashAir(a);return;} }
   const pts=T.kind==='heli'?[[0,2.6],[0,-6.8]]:[[0,T.len*0.45],[T.span*0.48,0],[-T.span*0.48,0],[0,-T.len*0.42]];
@@ -3307,7 +3733,7 @@ function updateCars(dt){
     if(imp>5){if(imp>9)damageCar(c,(imp-9)*0.9*(c.T.van?0.7:1));if(c===P.car){sfx('crash',imp/10);shake=Math.max(shake,Math.min(0.6,imp/40));}}
     const g=groundAt(c.x,c.z);
     if(g-c.y>0.9&&c.air<=0.05){c.x=ox;c.z=oz;c.vx*=-0.3;c.vz*=-0.3;c.speed*=-0.3;if(c===P.car)sfx('crash',1);}
-    else if(c.y>g+0.08){
+    else if(c.y>g+(c.air<=0.05&&c.vy<4?Math.max(0.08,Math.hypot(c.vx,c.vz)*dt*0.4):0.08)){
       c.vy-=24*dt;c.y+=c.vy*dt;c.air+=dt;c.airMax=Math.max(c.airMax,c.y-g);
       if(c.y<=g){
         const fall=-c.vy; c.y=g;c.vy=0;
@@ -3544,6 +3970,7 @@ function updateCamera(dt){
   _want.set(tx-Math.sin(camYaw)*hd,ty+height+vd,tz-Math.cos(camYaw)*hd);
   for(let k=10;k>=1;k--){const f=k/10;if(!pointInBuilding(lerp(tx,_want.x,f),lerp(tz,_want.z,f)))break;_want.x=lerp(tx,_want.x,(k-1)/10);_want.z=lerp(tz,_want.z,(k-1)/10);}
   if(camPos.lengthSq()===0)camPos.copy(_want); else camPos.lerp(_want,Math.min(1,10*dt));
+  {const gq=groundAt(camPos.x,camPos.z)+0.6;if(camPos.y<gq)camPos.y=gq;}
   camera.position.copy(camPos); camLook.set(tx,ty+height+0.4,tz); camera.lookAt(camLook);
   applyShake(dt);
 }
@@ -3582,6 +4009,7 @@ function drawMinimap(){
   const T=(x,z)=>{const dx=x-P.x,dz=z-P.z;return[C+(dx*rx+dz*rz)*s,C-(dx*fx+dz*fz)*s];};
   mg.save();mg.clearRect(0,0,W,W);mg.beginPath();mg.arc(C,C,C,0,TAU);mg.clip();
   mg.fillStyle='#253027';mg.fillRect(0,0,W,W);
+  if(P.x<RES.x1+C/s+60){const Z1=RES.z0+RV.NZ*RV.G,G=RV.G;RV.drawMap(mg,s*rx*G,-s*fx*G,-s*rz*G,s*fz*G,C+s*(rx*(RES.x0-P.x)+rz*(Z1-P.z)),C-s*(fx*(RES.x0-P.x)+fz*(Z1-P.z)));}
   const poly=(pts,col)=>{mg.fillStyle=col;mg.beginPath();pts.forEach((p,i)=>{const q=T(p[0],p[1]);i?mg.lineTo(q[0],q[1]):mg.moveTo(q[0],q[1]);});mg.closePath();mg.fill();};
   const rect=(r,col)=>poly([[r.x0,r.z0],[r.x1,r.z0],[r.x1,r.z1],[r.x0,r.z1]],col);
   poly([[SAND_X,-9000],[WATER_X,-9000],[WATER_X,9000],[SAND_X,9000]],'#cdb77f');
@@ -3618,14 +4046,16 @@ function drawMinimap(){
   mg.restore();
   if(heat>0){mg.strokeStyle=blink?'#ff2050':'#2a6bff';mg.lineWidth=6;mg.beginPath();mg.arc(C,C,C-3,0,TAU);mg.stroke();}
 }
-const MAPB={x0:-2700,x1:3000,z0:-2850,z1:2850};
-const bmS=900/(MAPB.x1-MAPB.x0);
+const MAPB={x0:-4800,x1:3000,z0:-2900,z1:2900};
+const MAPW=1000,MAPH=Math.round(MAPW*(MAPB.z1-MAPB.z0)/(MAPB.x1-MAPB.x0));
+const bmS=MAPW/(MAPB.x1-MAPB.x0);
 const BM=(x,z)=>[(x-MAPB.x0)*bmS,(MAPB.z1-z)*bmS];
 let mapBase=null;
 function buildMapBase(){
-  mapBase=document.createElement('canvas'); mapBase.width=mapBase.height=900;
+  mapBase=document.createElement('canvas'); mapBase.width=MAPW; mapBase.height=MAPH;
   const g=mapBase.getContext('2d');
-  g.fillStyle='#253027';g.fillRect(0,0,900,900);
+  g.fillStyle='#253027';g.fillRect(0,0,MAPW,MAPH);
+  {const G=RV.G;RV.drawMap(g,G*bmS,0,0,G*bmS,(RES.x0-MAPB.x0)*bmS,(MAPB.z1-RES.z0-RV.NZ*G)*bmS);}
   const R=(x0,z0,x1,z1,c)=>{const a=BM(x0,z1),b=BM(x1,z0);g.fillStyle=c;g.fillRect(a[0],a[1],b[0]-a[0],b[1]-a[1]);};
   R(-HALF-7,-HALF-7,HALF+7,HALF+7,'#55526a');
   for(const ms of MAPSHAPES)R(ms[0].x0,ms[0].z0,ms[0].x1,ms[0].z1,ms[1]);
@@ -3648,8 +4078,10 @@ function buildMapBase(){
   const pb=blocks[SPECIAL.police[0]][SPECIAL.police[1]],cb=blocks[SPECIAL.clinic[0]][SPECIAL.clinic[1]];
 
   g.save();g.font='14px "Bungee",Impact,sans-serif';g.fillStyle='rgba(246,241,255,.95)';g.shadowColor='#000';g.shadowBlur=4;
-  for(const [t,x,z] of[['NEON COAST',0,420],['PALM KEY',1950,-940],['ISLA BRISA',1650,1860],['CYPRESS RIDGE',-1900,1810]]){const q=BM(x,z);g.fillText(t,q[0],q[1]);}g.restore();
-  g.save();g.font='bold 12px "Chakra Petch",sans-serif';g.fillStyle='#ffffff';for(const a of AIRPORTS){const q=BM(a.x,a.z);g.fillText('\u2708 '+a.name,q[0],q[1]+16);}g.fillStyle='#ffd27a';for(const p of PORTS){const q=BM(p.x,p.z);g.fillText('\u2693 '+p.name,q[0],q[1]-12);}g.restore();
+  for(const [t,x,z] of[['NEON COAST',0,420],['PALM KEY',1950,-940],['ISLA BRISA',1650,1860],['CYPRESS RIDGE',-1900,1810],['EMERALD VALLEY RESERVE',-2350,-2050],['SILVERPEAK MOUNTAINS',-4050,-150],['PINEWOOD HILLS',-2600,420]]){const q=BM(x,z);g.fillText(t,q[0],q[1]);}g.restore();
+  g.save();g.font='bold 12px "Chakra Petch",sans-serif';g.fillStyle='#ffffff';for(const a of AIRPORTS){const q=BM(a.x,a.z);g.fillText('\u2708 '+a.name,q[0],q[1]+16);}g.fillStyle='#ffd27a';for(const p of PORTS){const q=BM(p.x,p.z);g.fillText('\u2693 '+p.name,q[0],q[1]-12);}
+  g.fillStyle='#bfe9ff';for(const [t2,x,z] of[['Silverfall',RV.FALL.x,RV.FALL.z-60],['Emerald Lake',-2500,-1400],['Heron Marsh',-1150,-1300],['\u25b2 Visitor Centre',-2470,-940]]){const q=BM(x,z);g.fillText(t2,q[0],q[1]);}
+  g.fillStyle='#ffd27a';{const q=BM(-1745,-1075);g.fillText('Safari Park',q[0],q[1]);}g.restore();
 
   g.font='11px "Chakra Petch",sans-serif';g.fillStyle='rgba(255,255,255,.55)';
 
@@ -3779,6 +4211,7 @@ function frame(now){
   updateSkyTraffic(dt);
   updateHeli(dt);
   updateParts(dt);
+  RV.update(dt);
   for(const t of tracers)if(t.l.visible){t.t-=dt;if(t.t<=0)t.l.visible=false;}
   for(let i=booms.length-1;i>=0;i--){const b=booms[i];b.t+=dt;b.m.scale.setScalar(1+b.t*14);b.m.material.opacity=Math.max(0,1-b.t*2);if(b.t>0.5){scene.remove(b.m);b.m.geometry.dispose();b.m.material.dispose();booms.splice(i,1);}}
   const flash=Math.floor(simT*6)%2;sirenR.color.set(flash?0xff2050:0x40101a);sirenB.color.set(flash?0x10183a:0x2a6bff);
